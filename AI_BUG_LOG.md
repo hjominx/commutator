@@ -1,0 +1,115 @@
+# AI-generated code: errors caught, and how
+
+Parts of this repository were drafted with an AI coding assistant. Every entry below
+is an error that made it into a draft and was caught by a physics or consistency
+check, not by reading the code. Each has a regression test.
+
+Format: what was wrong → how it was detected (with the measured number) → fix → test.
+
+---
+
+### #1 Build config rejected (minor)
+- **Wrong:** `pyproject.toml` declared `authors = [{name=..., email=""}]`.
+- **Detected:** `pip install -e .` failed: `project.authors[0].email must be idn-email`.
+- **Fix:** drop the empty field.
+
+### #2 Expansion source bled into the shrinking structure
+- **Wrong:** the CSF expansion weight was Gaussian-smoothed *across* the hippocampal
+  boundary. Because it was scaled ×21 to balance a small CSF region, its tail made
+  the hippocampal border voxels *grow* while the interior shrank.
+- **Detected:** per-label Jacobian statistics. Inside the hippocampus, the map that
+  should shrink it had J up to **1.028** (growth).
+- **Fix:** disjoint supports (`w_t *= ~comp`, `w_c *= ~target`) after smoothing.
+- **Test:** `test_inject.py::test_atrophy_is_spread_through_the_structure`.
+
+### #3 Unphysical local strain in the temporal horn
+- **Wrong:** only 171 voxels of CSF were within 3 mm, so the whole lost volume was
+  forced into them.
+- **Detected:** J_min = **0.67** (33 % local compression) next to the temporal horn for
+  a 4 % change.
+- **Fix:** widen the CSF search radius (3 → 12 mm, 1.5 mm steps) until CSF volume ≥
+  0.5× structure volume, then fall back to non-protected tissue within 3 mm with a
+  warning. Amygdalae are protected.
+- **Result:** J range 0.974–1.026 at 4 %.
+- **Test:** `test_inject.py::test_no_folding_and_mild_strain`.
+
+### #4 Ground truth from hard labels is blind to the change
+- **Wrong:** the draft reported the warped nearest-neighbour label map as ground truth.
+- **Detected:** label-count ratio = **1.000** for a 4 % injected change. The mean
+  boundary shift is 0.11 mm (2 %: 0.056 mm), about 1/20 of a voxel.
+- **Fix:** ground truth = Jacobian integral, cross-checked by the warped
+  partial-volume label. Hard labels are kept only for visual QC.
+- **Test:** `test_inject.py::test_hard_labels_cannot_represent_the_change`.
+
+### #5 Scaling and squaring less accurate than assumed
+- **Wrong:** first-order initial step (id + v/2^N) and trilinear compositions.
+- **Detected:** inverse consistency |exp(v)∘exp(−v) − id| = **0.060 voxel** on a
+  2-voxel stress field.
+- **Fix:** second-order Taylor start (id + d·v + d²/2·(Dv)v) plus cubic compositions.
+  Error drops to **0.0006 voxel**, 40× smaller. For the linear field the error is now
+  machine precision against the closed form.
+- **Tests:** `test_field.py::test_inverse_consistency`, `::test_exp_of_linear_field`.
+
+### #6 Forward-mode ground truth ambiguous — and the first diagnosis was wrong
+- **Wrong:** in `forward` mode the Jacobian and partial-volume measurements of the
+  change disagreed by **2.5 % of the change**.
+- **First hypothesis (wrong):** inaccurate inverse map from trilinear compositions.
+  Falsified by measurement: 2.46 % with order 1, 2.53 % with order 3.
+- **Actual cause:** only the follow-up passes through interpolation. The measurement
+  itself is asymmetric between time points, which is the same interpolation-asymmetry
+  bias the halfway design exists to remove.
+- **Halfway mode:** 0.01–0.03 % of the change.
+- **Fix:** halfway is the E1 default. Forward is kept as a control and now warns when
+  gt uncertainty > 1 % of the change.
+- **Test:** `test_inject.py::test_forward_mode_shows_interpolation_asymmetry`.
+
+### #7 A test that tested the wrong thing
+- **Wrong:** a test asserted |div v − s| < 2 % of peak, with div taken by central
+  differences, and failed at 3.1 %.
+- **Diagnosis:** the 3.1 % was the truncation error of the finite-difference
+  divergence on σ = 3 voxel sources, not a solver error.
+- **Fix:** the exact identity (div v = s) is checked spectrally on the periodic domain.
+  The padded case is checked with a tolerance justified by the FD error.
+- **Test:** `test_field.py::test_poisson_divergence_*`.
+
+### #8 POCS projection: wrong claim, measured and corrected
+- **Wrong:** the draft POCS step used the common shortcut |x|·e^{iφ}. I first replaced it
+  with a line projection, Re(x·e^{−iφ})·e^{iφ}, on the claim that the shortcut converges more
+  slowly.
+- **Measured** (5/8 partial Fourier, relative error):
+
+  | variant | zero phase | realistic phase |
+  |---|---|---|
+  | shortcut | 3.9e-4 | **4.08e-3** |
+  | line | **1.1e-4** | 4.46e-3 |
+  | half-line | 2.0e-4 | 4.13e-3 |
+
+  The claim was not supported: with realistic phase the line projection was 9 % *worse*.
+- **Fix:** keep the exact projection onto the convex half-line {r·e^{iφ}: r ≥ 0}. It was
+  chosen because it is a true POCS step. The data show no accuracy reason to prefer it.
+
+### #9 g-factor map NaN on an empty image
+- **Wrong:** the g-map centred on the intensity centroid, computed as Σx·w / Σw.
+- **Detected:** noise-only tests (zero image) returned NaN noise for every R > 1 protocol.
+- **Fix:** fall back to the geometric centre when Σw = 0.
+- **Tests:** `test_degrade.py::test_nex_and_parallel_imaging_noise`, `::test_same_seed_*`.
+
+### #10 A test image that broke the FFT's assumptions
+- **Wrong:** the partial-Fourier test image filled the whole FOV, so the periodic FFT saw
+  a wrap-around discontinuity. Its energy reached the self-conjugate Nyquist plane, which
+  no symmetry argument can recover.
+- **Detected:** zero-phase POCS error stalled at 4.8e-3. Per-k₁ error analysis showed
+  0.39 in the Nyquist plane and less than 0.03 everywhere else.
+- **Fix:** test images sit in zero background, like real MR images. Zero-phase POCS error
+  is now 2e-4.
+- **Lesson:** the "algorithm failure" was a property of the test object.
+
+---
+
+## Template
+
+### #N Title
+- **Wrong:**
+- **Detected:** (check, measured number)
+- **Fix:**
+- **Test:**

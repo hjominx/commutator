@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+# data never goes into the repo (IXI is CC BY-SA: link, don't redistribute derivatives here)
+data/
+work/
+pairs/
+*.nii
+*.nii.gz
+*.mgz

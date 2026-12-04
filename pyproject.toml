@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "commutator"
+version = "0.1.0"
+description = "Does image enhancement commute with anatomical change? Change-fidelity audit for AI-enhanced longitudinal MRI."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Jeong-min Hwang" }]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "nibabel>=5.0",
+    "pandas>=2.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+train = ["torch>=2.2"]          # week 2: surrogate enhancer
+dev = ["pytest>=7.4"]
+
+[project.scripts]
+cmt-make-pairs = "commutator.cli:make_pairs_main"
+cmt-degrade = "commutator.cli_degrade:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+markers = ["slow: tests that take more than a few seconds"]

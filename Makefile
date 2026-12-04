@@ -1,7 +1,7 @@
 .PHONY: install test test-fast validate
 
 install:
-	pip install -e ".[dev]"
+	pip install -e ".[dev,train]"
 
 test:            ## full suite (~2.5 min, phantom injections included)
 	pytest -q

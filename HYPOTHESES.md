@@ -112,6 +112,21 @@ DICOM-domain enhancer is not data-consistent.
   single coil; parallel imaging enters only through its noise penalty (g-factor model assumed).
 - Injected atrophy is a smooth volumetric deformation, not a biophysical model.
 
+## Implementation decisions fixed before any E1 outcome (2026-12-04)
+
+- Enhancers see only header parameters and their own pixels. Noise level is the
+  background estimate, used identically in training and inference.
+- E1 subjects are excluded from training (`cmt-split`). The split file is frozen with
+  this document.
+- F1 weight: the relative-commutator weight is chosen from {0.03, 0.1, 0.3, 1.0} as the
+  largest whose validation PSNR on the published protocols stays within 0.5 dB of `dl`.
+  The choice is made on validation slices only and logged here before E1 segmentation.
+- E3: NLM with one filter strength per subject × protocol, tuned on the sham baseline to
+  match `dl`'s white-matter high-frequency residual (±2 %). The match is verified with the
+  NEMA two-realisation difference method.
+- Primary enhancer checkpoint: `best.pt` by mean validation PSNR over L1/L3/VAL, fixed
+  before E1 segmentation.
+
 ## Deviations
 
 _None yet._

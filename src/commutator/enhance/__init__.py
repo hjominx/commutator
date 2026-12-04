@@ -1,18 +1,14 @@
-"""Enhancers under test (weeks 2-3).
+"""Enhancers under test.
 
-* ``surrogate``   : DICOM-domain conditional U-Net, a reduced replication of
-                    Jeong et al. 2024 (degradation parameters as auxiliary input).
-* ``surrogate_eq``: same network trained with the deformation-equivariance
-                    regulariser  || f(D(T x)) - T f(D(x)) ||  (fix F1).
-* ``classical``   : BM4D / non-local means at matched SNR gain (control E3).
+* surrogate (``tag dl``): a DICOM-domain enhancer, a reduced replication of Jeong et al. 2024
+  (arXiv:2405.03684). It is a 2.5D U-Net with a contextual pathway (acquisition parameters,
+  estimated noise, requested denoising strength), trained on many on-the-fly
+  degradations. Modules: unet.py, torch_degrade.py, data.py, train.py.
+* surrogate + commutator regulariser (``tag dl_eq``, fix F1): the same network trained
+  with an additional |f(T y) - T f(y)| term (losses.py).
+* classical (``tag classical``, control E3): non-local means tuned to the same noise
+  reduction as ``dl`` on each scan (classical.py).
 
-Contract
---------
-enhance(image, spacing, meta) -> image (same grid, float32), deterministic.
+Inference on E1 pairs: infer.py (``cmt-enhance``). Each scan is enhanced independently
+and sees only what a DICOM-domain product sees: header parameters and its own pixels.
 """
-
-from __future__ import annotations
-
-
-def enhance(image, spacing, meta, method: str):
-    raise NotImplementedError("weeks 2-3")

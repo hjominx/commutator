@@ -104,6 +104,56 @@ Format: what was wrong → how it was detected (with the measured number) → fi
   is now 2e-4.
 - **Lesson:** the "algorithm failure" was a property of the test object.
 
+### #11 Training and inference conditioned on different noise quantities
+- **Wrong:** the training context used the simulator's true σ, while inference can only
+  *estimate* σ from the background.
+- **Detected:** the background estimator reads 2 % high on conv and L3 and **6 % high**
+  on VAL, because the g-map lifts the noise near the head. The network would have learned
+  one meaning of σ and been given another.
+- **Fix:** training now conditions on the same background estimator, applied per slice.
+  The 2D and 3D estimates agree within 10 %.
+- **Tests:** `test_enhance.py::test_volume_noise_estimator_accuracy`, `::test_2d_training_estimator_agrees_*`.
+
+### #12 NLM "matched" on one region, tuned on another
+- **Wrong:** the noise-reduction target was measured on the whole head, but h was tuned
+  on a central crop.
+- **Detected:** crop ratio 0.098 against a target of 0.0999, but the whole-head ratio came
+  out **0.0226**, 4× more smoothing than intended.
+- **Fix:** target and tuning use the same crop of the same region, white matter when
+  labels exist (the pre-registered SNR is a WM quantity). Result: 0.1006 target, 0.0991
+  achieved.
+
+### #13 NLM that smooths at h = 0, and a filter per time point
+- **Wrong (1):** skimage's `denoise_nl_means(sigma=…)` treats every patch distance below
+  the noise level as zero, so it smooths even as h → 0.
+- **Detected:** bisection ran down to h = 0 and still left ratio 0.44 against a target of
+  0.71.
+- **Fix:** plain NLM, no `sigma`. After the fix: target 0.7195, achieved 0.7229.
+- **Wrong (2, design):** h was tuned per scan, which gives baseline and follow-up
+  *different* operators, a source of artificial change in exactly the quantity E1
+  measures.
+- **Fix:** one h per subject × protocol, applied to every level and both time points.
+  Runtime fell 4×.
+
+### #14 `binary_dilation(iterations=0)` fills the array
+- **Wrong:** scipy reads `iterations=0` as "repeat until nothing changes", so
+  `head_mask(dilate_vox=0)` returned the whole volume.
+- **Detected:** the fallback noise estimator returned σ = 0 on a masked image, and
+  training preparation never cropped empty slices (128 slices kept, against 121 after
+  the fix).
+- **Fix:** no dilation means no call.
+- **Test:** `test_enhance.py::test_noise_estimator_falls_back_when_background_is_masked`.
+
+### #15 A regulariser too small to matter
+- **Wrong:** the absolute commutator |f(Ty) − T f(y)| was about **1e-4**, against an L1
+  term of about 3e-2, so the F1 weight would have had to be tuned blind over orders of
+  magnitude.
+- **Fix:** divide by the size of the change itself, |T f(y) − f(y)|, with the denominator
+  detached. The relative commutator is 0 for a change passed through and 1 for a change
+  erased (verified with an "eraser" network), i.e. 1 − κ at pixel level, so weights near
+  0.1–1 are meaningful.
+- **Test:** `test_enhance.py::test_commutator_is_zero_for_identity_and_one_when_change_is_erased`.
+
 ---
 
 ## Template

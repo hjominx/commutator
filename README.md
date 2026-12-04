@@ -132,6 +132,50 @@ tracks it. Details: [`docs/degradation_validation.md`](docs/degradation_validati
 
 ![MNI152 degradation](docs/degradation_mni152.png)
 
+## The enhancer under test (`src/commutator/enhance/`)
+
+This is a surrogate of a DICOM-domain enhancer, a reduced replication of the design in
+Jeong et al. 2024: one network for many degradations, with acquisition parameters fed in
+as context.
+
+- **Network.** A 2.5D U-Net (3 adjacent slices → centre slice, 3.5 M parameters) with a
+  FiLM context pathway. The context is phase resolution, partial Fourier, R, the
+  estimated noise level and the requested denoising strength t (tunable denoising). It
+  is residual, with a zero-initialised head, so an untrained network is exactly the
+  identity.
+- **Slices follow the protocol.** Volumes are reoriented losslessly so that every slice
+  holds (PE1, readout), the plane where phase-resolution loss happens. An identity model
+  reproduces any input orientation to 1e-6.
+- **Training degradations are generated on the fly** with the same physics as
+  `degrade/`. Every protocol operation acts along PE1, so a per-slice 2D version is
+  *exact*: it matches the 3D model to 1e-5 (k_max) and 1e-4 (partial Fourier + POCS).
+- **Conditioning on what can be measured.** The noise level in the context is the
+  background estimate, in training as at inference, never the simulator's true σ.
+  Inference sees only what a DICOM product sees: header parameters and the scan's own
+  pixels. Each scan is enhanced independently.
+- **F1: the commutator regulariser.** It adds `|f(T y) − T f(y)| / |T f(y) − f(y)|` for
+  random sub-voxel deformations T with local volume change. The ratio is 0 when f
+  passes a change through and 1 when f erases it, i.e. 1 − κ at pixel level. Its
+  denominator is detached, so f cannot game it by exaggerating changes.
+- **E3 control.** Non-local means tuned so that its white-matter high-frequency residual
+  matches `dl`. There is **one operator per subject × protocol**: different filters on
+  the two time points would create change by themselves.
+
+```bash
+cmt-split   --ixi-dir ~/data/IXI-T1 --e1 subjects.txt --n-train 150 --n-val 20   # E1 subjects excluded
+cmt-prep    --ixi-dir ~/data/IXI-T1 --split configs/split.json --out work/prepared
+cmt-train   --config configs/surrogate.yaml --out runs/dl                         # MPS on Apple Silicon
+cmt-train   --config configs/surrogate.yaml --out runs/dl_eq --eq-weight 0.1     # F1
+cmt-enhance --pairs work/pairs/IXI002 --model runs/dl/best.pt --tag dl
+cmt-enhance --pairs work/pairs/IXI002 --tag classical --classical-match dl
+python scripts/qc_pairs.py --pairs work/pairs/IXI002 --tags dl classical
+```
+
+QC on the phantom: injected 4 % change (rows 1–2, with ground-truth partial-volume
+contours) and the follow-up under each protocol and enhancer (row 3):
+
+![QC](docs/qc_phantom.png)
+
 ## Repository
 
 ```
@@ -144,13 +188,24 @@ src/commutator/
   degrade/protocols.py the published validation protocols (conv, L1-L3, VAL)
   degrade/seeds.py     deterministic per-scan seeds
   metrics/spectral.py  unmeasured change energy (UCE)
-  enhance/             surrogate / equivariant / classical enhancers (weeks 2–3)
+  enhance/canonical.py lossless reorientation + protocol-aligned slice stacks
+  enhance/noise.py     background (Rayleigh) noise estimate, intensity scale
+  enhance/torch_degrade.py  on-the-fly batched degradation, exact per-slice version of degrade/
+  enhance/unet.py      2.5D U-Net with FiLM context pathway
+  enhance/losses.py    L1+SSIM, random volume-change fields, relative commutator (F1)
+  enhance/prep.py      cmt-split (E1-excluding split), cmt-prep (training volumes)
+  enhance/data.py      index-deterministic slice-stack sampling
+  enhance/train.py     cmt-train (MPS/CUDA/CPU, resume, validation on published protocols)
+  enhance/infer.py     cmt-enhance (dl / dl_eq / classical on E1 pairs)
+  enhance/classical.py NLM matched to dl, one operator per subject x protocol
   phantom.py           deterministic digital brain phantom (tests)
   cli.py               cmt-make-pairs
   cli_degrade.py       cmt-degrade
 configs/e1_atrophy.yaml   pre-registered settings
 scripts/e1_prepare.sh     SynthSeg + pairs + degraded pairs for a subject list
 scripts/validate_phantom.py, scripts/validate_degradation.py
+scripts/qc_pairs.py       visual QC of a subject's pairs, protocols and enhancers
+configs/surrogate.yaml    training configuration
 HYPOTHESES.md             pre-registration
 AI_BUG_LOG.md             AI-generated code errors caught by physics checks
 ```
@@ -158,8 +213,8 @@ AI_BUG_LOG.md             AI-generated code errors caught by physics checks
 ## Quickstart
 
 ```bash
-pip install -e ".[dev]"
-make test          # 68 tests, ~2.5 min (phantom injections included)
+pip install -e ".[dev,train]"
+make test          # 90 tests, ~3 min (phantom injections and a training smoke run included)
 make validate      # regenerates docs/*_validation.md (degradation demo needs nilearn)
 
 # real data (FreeSurfer >= 7.3 for mri_synthseg; IXI T1 from brain-development.org)
@@ -181,8 +236,8 @@ and `manifest.json` (full report, input SHA-256, git commit, library versions).
 |---|---|
 | ✅ | atrophy injection, κ/MDC metrics, SynthSeg wrapper, pre-registration |
 | ✅ | k-space degradation replicating the published protocols, UCE metric, `cmt-degrade` |
-| ⏳ | first real IXI subjects (SynthSeg + pairs + degradation), checking CSF compensation on real anatomy |
-| ⏳ | DICOM-domain enhancer surrogate (reduced replication of Jeong et al. 2024); E1–E3; F1 equivariant training |
+| ✅ | surrogate enhancer (training, inference, F1 regulariser), NLM control, QC figures; smoke-trained on phantoms |
+| ⏳ | first real IXI subjects; training on IXI (Apple Silicon MPS); E1–E3; F1 weight selection |
 
 ## Limitations
 
@@ -196,6 +251,8 @@ and `manifest.json` (full report, input SHA-256, git commit, library versions).
   is not reported, and A–P is assumed.
 - Injected atrophy is a smooth, volume-calibrated deformation, not a biophysical model
   of neurodegeneration.
+- The surrogate trains on IXI magnitude images as targets, which carry their own noise,
+  and resamples them with nibabel rather than SynthSeg's resampler.
 
 ## References
 

@@ -10,3 +10,5 @@ pairs/
 *.nii
 *.nii.gz
 *.mgz
+runs/
+*.pt

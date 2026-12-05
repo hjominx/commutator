@@ -18,7 +18,10 @@ structure volumes, the quantity that longitudinal volumetry products sell?
 
 ## Data
 
-- 20 IXI T1 subjects (CC BY-SA 3.0); selection rule fixed in `configs/e1_atrophy.yaml`.
+- 20 IXI T1 subjects (CC BY-SA 3.0), selected by `cmt-select` under the rule in
+  `configs/e1_atrophy.yaml`: age strata < 40 / 40–59 / ≥ 60 years with 6 / 6 / 8 subjects,
+  picked site by site (Guys, HH, IOP) in a fixed hash order. The list is
+  `configs/e1_subjects.txt`. IXI002 was the pipeline pilot and is not an E1 subject.
 - Per subject, both hippocampi, injected atrophy levels 0 (sham pair), 1, 2, 4 %
   (`commutator.atrophy`, halfway mode). 4 % is roughly one year of hippocampal atrophy
   in Alzheimer's disease (4.66 %/yr; controls 1.41 %/yr; Barnes et al. 2009).
@@ -104,6 +107,8 @@ DICOM-domain enhancer is not data-consistent.
   baseline, logged with reason before any condition is run.
 - Injection warnings: ROI leakage > 0.02 voxel, gt uncertainty > 1 % of change, any
   non-compensation structure changing by > 0.5 % of its volume.
+- An excluded subject is replaced by the next subject of the same age stratum and site
+  (`exclusions` in the config, then `cmt-select` again).
 
 ## Known limitations (stated in advance)
 
@@ -132,6 +137,16 @@ DICOM-domain enhancer is not data-consistent.
   NEMA two-realisation difference method.
 - Primary enhancer checkpoint: `best.pt` by mean validation PSNR over L1/L3/VAL, fixed
   before E1 segmentation.
+
+## Changes before the freeze
+
+- **2026-12-05, E1 subject selection.** The rule written on 2026-12-04 (first file names
+  of each site, round-robin) was applied to the IXI demographics before any subject was
+  selected. It picks 16 subjects under 40, 4 aged 40–59 and none aged 60 or over (median
+  31.9 years, maximum 59.0), which leaves H-E without atrophied anatomy, and it includes
+  the pilot IXI002. Replaced by the age-stratified rule above (median 46.9 years, range
+  20.9–81.9; 7 Guys, 7 HH, 6 IOP). The change was decided on ages and sites alone; no E1
+  subject had been segmented, injected or enhanced.
 
 ## Deviations
 

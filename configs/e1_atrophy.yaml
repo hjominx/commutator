@@ -4,13 +4,25 @@
 experiment: E1_change_transfer
 levels_pct: [0, 1, 2, 4]          # 0 = sham pair; 4 % ~ one year of AD hippocampal atrophy
 hemispheres: both
-subjects:
-  source: IXI T1 (CC BY-SA 3.0)
+subjects:                         # applied by `cmt-select` (commutator.select)
+  source: IXI T1 (CC BY-SA 3.0); ages from IXI.xls (AGE)
   n: 20
+  seed: 0
+  sites: [Guys, HH, IOP]
+  strata:                         # [label, min age, max age (exclusive), n]
+    - [lt40, 0, 40, 6]
+    - [40to59, 40, 60, 6]
+    - [ge60, 60, 200, 8]          # oversampled: H-E needs atrophied anatomy
+  pilot: [IXI002]                 # pipeline pilot; its injection and UCE were seen
+  exclusions: {}                  # stem: reason, added only before E1 segmentation
   rule: >
-    Sort IXI T1 file names; take the first subjects per site (Guys, HH, IOP) in
-    round-robin order until n is reached; skip any subject whose SynthSeg QC or
-    visual check fails, and log the skip with a reason.
+    Eligible: IXI T1 files whose subject has exactly one recorded age (duplicate
+    demographic rows must agree within 0.01 years), pilot excluded. In each age
+    stratum, queue each site's eligible subjects by sha256("e1|<id>|<seed>") and
+    pick site by site (Guys, HH, IOP, ...) until the stratum's n is reached. A
+    subject that fails SynthSeg QC, the visual check or the injection checks is
+    added to `exclusions` with its reason; the next subject of the same stratum
+    and site replaces it. Replaces the 2026-12-04 rule (HYPOTHESES.md, Deviations).
 
 injection:
   mode: halfway                   # control run: forward (interpolation-asymmetry bias)

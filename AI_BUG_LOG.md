@@ -165,6 +165,18 @@ Format: what was wrong → how it was detected (with the measured number) → fi
   `collateral_top` and its maximum cover only the rest, with a warning above 0.5 %.
 - **Test:** `test_inject.py::test_compensation_is_reported_apart_from_collateral`.
 
+### #17 A sampling rule that sampled the young
+- **Wrong:** the E1 selection rule (first file names of each site, round-robin) looked
+  neutral but IXI numbers its early volunteers first, and they are young.
+- **Detected:** applied to the IXI demographics before selecting anyone: 16 of 20 subjects
+  under 40, none aged 60 or over, median 31.9 years against 48.5 for all usable IXI
+  subjects. H-E, which needs atrophied anatomy, would have had none.
+- **Fix:** age strata (< 40 / 40–59 / ≥ 60 with 6 / 6 / 8), sites taken in turn within each
+  stratum, order fixed by a hash of the subject ID; the pilot subject is excluded and
+  excluded subjects are replaced within their stratum and site. Logged under "Changes
+  before the freeze" in HYPOTHESES.md.
+- **Test:** `test_select.py` (quotas, eligibility, order independence, replacement).
+
 ---
 
 ## Template

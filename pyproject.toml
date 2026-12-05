@@ -16,6 +16,7 @@ dependencies = [
     "nibabel>=5.0",
     "pandas>=2.0",
     "pyyaml>=6.0",
+    "xlrd>=2.0",            # IXI.xls demographics (E1 subject selection)
 ]
 
 [project.optional-dependencies]
@@ -25,6 +26,7 @@ dev = ["pytest>=7.4"]
 [project.scripts]
 cmt-make-pairs = "commutator.cli:make_pairs_main"
 cmt-degrade = "commutator.cli_degrade:main"
+cmt-select = "commutator.select:main"
 cmt-split = "commutator.enhance.prep:split_main"
 cmt-prep = "commutator.enhance.prep:prep_main"
 cmt-train = "commutator.enhance.train:main"

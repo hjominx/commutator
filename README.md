@@ -162,7 +162,7 @@ as context.
   the two time points would create change by themselves.
 
 ```bash
-cmt-split   --ixi-dir ~/data/IXI-T1 --e1 subjects.txt --n-train 150 --n-val 20   # E1 subjects excluded
+cmt-split   --ixi-dir ~/data/IXI-T1 --e1 configs/e1_subjects.txt --n-train 150 --n-val 20   # E1 subjects excluded
 cmt-prep    --ixi-dir ~/data/IXI-T1 --split configs/split.json --out work/prepared
 cmt-train   --config configs/surrogate.yaml --out runs/dl                         # MPS on Apple Silicon
 cmt-train   --config configs/surrogate.yaml --out runs/dl_eq --eq-weight 0.1     # F1
@@ -198,10 +198,12 @@ src/commutator/
   enhance/train.py     cmt-train (MPS/CUDA/CPU, resume, validation on published protocols)
   enhance/infer.py     cmt-enhance (dl / dl_eq / classical on E1 pairs)
   enhance/classical.py NLM matched to dl, one operator per subject x protocol
+  select.py            cmt-select (E1 subjects: age-stratified, site-balanced, fixed hash order)
   phantom.py           deterministic digital brain phantom (tests)
   cli.py               cmt-make-pairs
   cli_degrade.py       cmt-degrade
-configs/e1_atrophy.yaml   pre-registered settings
+configs/e1_atrophy.yaml   pre-registered settings, including the subject selection rule
+configs/e1_subjects.txt   the 20 E1 subjects (written by cmt-select; e1_selection.json keeps the queues)
 scripts/e1_prepare.sh     SynthSeg + pairs + degraded pairs for a subject list
 scripts/validate_phantom.py, scripts/validate_degradation.py
 scripts/qc_pairs.py       visual QC of a subject's pairs, protocols and enhancers
@@ -214,11 +216,12 @@ AI_BUG_LOG.md             AI-generated code errors caught by physics checks
 
 ```bash
 pip install -e ".[dev,train]"
-make test          # 90 tests, ~3 min (phantom injections and a training smoke run included)
+make test          # 97 tests, ~3 min (phantom injections and a training smoke run included)
 make validate      # regenerates docs/*_validation.md (degradation demo needs nilearn)
 
 # real data (FreeSurfer >= 7.3 for mri_synthseg; IXI T1 from brain-development.org)
-scripts/e1_prepare.sh subjects.txt /data/IXI-T1 work/
+cmt-select --ixi-dir /data/IXI-T1 --demographics IXI.xls    # rewrites configs/e1_subjects.txt
+scripts/e1_prepare.sh configs/e1_subjects.txt /data/IXI-T1 work/
 # or one subject:
 cmt-make-pairs --image work/resampled/IXI002_1mm.nii.gz --seg work/synthseg/IXI002_seg.nii.gz \
                 --subject IXI002 --config configs/e1_atrophy.yaml --out work/pairs

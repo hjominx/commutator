@@ -84,9 +84,13 @@ def main(argv=None):
     for ax in axs.ravel():
         ax.set_xticks([]), ax.set_yticks([])
         ax.axis("off")
-    vmax = float(np.percentile(B[B > 0], 99.5))
+    # grey window from brain voxels only: a whole-volume percentile is set by background and
+    # neck, which left 3T (HH) crops saturated and GE (IOP) crops nearly black
+    seg = lvl / "gtseg_baseline.nii.gz"
+    brain = ras(dio.load_labels(seg).data, view) > 0 if seg.exists() else B > 0
+    vmax = float(np.percentile(B[brain], 99.5))
     diff = Fu - B
-    lim = float(np.abs(diff).max()) or 1.0
+    lim = max(float(np.abs(crops(diff, c)[k]).max()) for k in (0, 1)) or 1.0   # scale to what is shown
     for r, sel in enumerate((0, 1)):
         imgs = [crops(B, c)[sel], crops(Fu, c)[sel], crops(diff, c)[sel]]
         titles = ["baseline", "follow-up", "follow-up − baseline"]

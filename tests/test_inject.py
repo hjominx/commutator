@@ -125,6 +125,16 @@ def test_compensation_expands(res_default):
         assert tr["compensation"]["volume_ratio"] > 1.0
 
 
+def test_compensation_is_reported_apart_from_collateral(res_default):
+    # IXI002: the temporal horn grew ~4 % by design while the largest true collateral change
+    # (ventral DC) was 0.16 %; one mixed number hid that distinction
+    r = res_default.report
+    assert all(d["role"] == "compensation" for d in r["compensation_change"])
+    assert all(d["role"] == "collateral" for d in r["collateral_top"])
+    assert r["compensation_max_pct"] > r["collateral_max_abs_pct"]
+    assert not any("non-compensation" in w for w in r["warnings"])
+
+
 def test_intensity_is_not_modulated(res_default, phantom):
     # MRI intensity is a tissue property: warping moves it, never rescales it
     img, seg, _ = phantom

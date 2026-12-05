@@ -154,6 +154,17 @@ Format: what was wrong → how it was detected (with the measured number) → fi
   0.1–1 are meaningful.
 - **Test:** `test_enhance.py::test_commutator_is_zero_for_identity_and_one_when_change_is_erased`.
 
+### #16 One number for two meanings
+- **Wrong:** `collateral_max_abs_pct` counted every non-target structure, including the CSF
+  compartments the injection expands on purpose, so the "worst collateral change" was the
+  temporal horn doing its job.
+- **Detected:** first real subject (IXI002, 4 %): the top entries were the temporal horns
+  (+4.0 % / +3.8 %) and lateral ventricles (+0.94 % / +0.77 %); the largest change in a
+  structure nobody asked to move was the ventral DC at 0.16 %.
+- **Fix:** each entry carries a role. Compensation labels go to `compensation_change`;
+  `collateral_top` and its maximum cover only the rest, with a warning above 0.5 %.
+- **Test:** `test_inject.py::test_compensation_is_reported_apart_from_collateral`.
+
 ---
 
 ## Template

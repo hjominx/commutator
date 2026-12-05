@@ -102,7 +102,8 @@ DICOM-domain enhancer is not data-consistent.
 
 - SynthSeg `--robust` QC failure or visual segmentation failure on the *original*
   baseline, logged with reason before any condition is run.
-- Injection warnings: ROI leakage > 0.02 voxel, gt uncertainty > 1 % of change.
+- Injection warnings: ROI leakage > 0.02 voxel, gt uncertainty > 1 % of change, any
+  non-compensation structure changing by > 0.5 % of its volume.
 
 ## Known limitations (stated in advance)
 
@@ -111,6 +112,11 @@ DICOM-domain enhancer is not data-consistent.
 - IXI is magnitude-only: k-space is synthesised from magnitude with a smooth synthetic phase,
   single coil; parallel imaging enters only through its noise penalty (g-factor model assumed).
 - Injected atrophy is a smooth volumetric deformation, not a biophysical model.
+- The lost volume is handed to the CSF compartments within reach in proportion to their
+  voxel count, so the temporal horn grows at about the rate the hippocampus shrinks
+  (IXI002 at 4 %: temporal horns +4.0 % / +3.8 %). In Alzheimer's disease the temporal horn
+  enlarges faster than that in relative terms. Whether this makes κ optimistic or
+  pessimistic has not been measured.
 
 ## Implementation decisions fixed before any E1 outcome (2026-12-04)
 

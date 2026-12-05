@@ -237,7 +237,8 @@ and `manifest.json` (full report, input SHA-256, git commit, library versions).
 | ✅ | atrophy injection, κ/MDC metrics, SynthSeg wrapper, pre-registration |
 | ✅ | k-space degradation replicating the published protocols, UCE metric, `cmt-degrade` |
 | ✅ | surrogate enhancer (training, inference, F1 regulariser), NLM control, QC figures; smoke-trained on phantoms |
-| ⏳ | first real IXI subjects; training on IXI (Apple Silicon MPS); E1–E3; F1 weight selection |
+| ✅ | first real IXI subject end to end (SynthSeg → injection → degradation, 5.5 min on Apple Silicon) |
+| ⏳ | 20-subject batch; training on IXI (Apple Silicon MPS); E1–E3; F1 weight selection |
 
 ## Limitations
 
@@ -250,7 +251,10 @@ and `manifest.json` (full report, input SHA-256, git commit, library versions).
   sensitivity runs pre-registered. The phase-encoding direction of the published protocol
   is not reported, and A–P is assumed.
 - Injected atrophy is a smooth, volume-calibrated deformation, not a biophysical model
-  of neurodegeneration.
+  of neurodegeneration. The lost volume goes to nearby CSF in proportion to its voxel
+  count, so the temporal horn grows at about the hippocampal rate, slower than in
+  Alzheimer's disease. The report lists this intended expansion (`compensation_change`)
+  apart from unintended change elsewhere (`collateral_top`, largest 0.16 % on IXI002).
 - The surrogate trains on IXI magnitude images as targets, which carry their own noise,
   and resamples them with nibabel rather than SynthSeg's resampler.
 

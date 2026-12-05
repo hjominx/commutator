@@ -30,6 +30,7 @@ injection:
   min_comp_voxels: 30
   leakage_warn_vox: 0.02
   max_gt_uncertainty: 0.01
+  max_collateral_pct: 0.5
   clip_negative: true
 
 degradation:                      # cmt-degrade; protocols mirror Jung et al. 2024 (see degrade/protocols.py)

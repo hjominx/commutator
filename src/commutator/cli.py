@@ -123,6 +123,7 @@ def make_pairs(image_path, seg_path, subject, levels, hemis, out_dir, cfg: Injec
                              "compensation_source": tr["compensation"]["source"],
                              "jacobian_min": report["jacobian_min"],
                              "collateral_max_abs_pct": report["collateral_max_abs_pct"],
+                             "compensation_max_pct": report["compensation_max_pct"],
                              "n_warnings": len(report["warnings"]),
                              "sham": False, "mode": cfg.mode})
         manifest = {"subject": subject, "level_pct": a, "hemis": list(hemis),

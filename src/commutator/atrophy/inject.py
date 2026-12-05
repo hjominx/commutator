@@ -78,6 +78,7 @@ class InjectionConfig:
     min_comp_voxels: int = 30        # below this, fall back to the whole shell
     leakage_warn_vox: float = 0.02   # max |u| allowed on the ROI border
     max_gt_uncertainty: float = 0.01 # warn if the two gt measurements differ by >1 % of the change
+    max_collateral_pct: float = 0.5  # warn if any non-compensation structure changes more than this
     clip_negative: bool = True       # spline overshoot -> clip at 0 if input is non-negative
 
     def __post_init__(self):
@@ -398,8 +399,11 @@ def inject_atrophy(image: np.ndarray, seg: np.ndarray, spacing, targets: Sequenc
                                                             np.abs(np.log(j_bl[comp])).max()))},
         })
 
-    # collateral change of every other structure, as % of its whole-brain volume
+    # change of every other structure, as % of its whole-brain volume. Labels inside a
+    # compensation region expand by design ("compensation"); everything else is true
+    # collateral change and should stay near zero.
     target_labels = {l for t in targets for l in t.labels}
+    comp_labels = {l for ci in comp_info for l in ci["labels_present"]}
     collateral = []
     for lab in np.unique(seg_r):
         lab = int(lab)
@@ -411,8 +415,11 @@ def inject_atrophy(image: np.ndarray, seg: np.ndarray, spacing, targets: Sequenc
         vb = (n_total - n_roi) + float(j_bl[sel].sum())
         vf = (n_total - n_roi) + float(j_fu[sel].sum())
         collateral.append({"label": lab, "change_pct": 100.0 * (vf / vb - 1.0),
+                           "role": "compensation" if lab in comp_labels else "collateral",
                            "voxels_in_roi": n_roi, "voxels_total": n_total})
     collateral.sort(key=lambda d: -abs(d["change_pct"]))
+    compensation = [d for d in collateral if d["role"] == "compensation"]
+    collateral = [d for d in collateral if d["role"] == "collateral"]
 
     leak = max(_border_max(u_bl_sample), _border_max(u_fu_sample))
     warnings = []
@@ -421,6 +428,10 @@ def inject_atrophy(image: np.ndarray, seg: np.ndarray, spacing, targets: Sequenc
                         "increase roi_margin_mm")
     if roi_clipped:
         warnings.append("ROI margin clipped by the image border")
+    worst = max((abs(d["change_pct"]) for d in collateral), default=0.0)
+    if worst > cfg.max_collateral_pct:
+        warnings.append(f"a non-compensation structure changed by {worst:.3f} % "
+                        f"(> {cfg.max_collateral_pct} %); see collateral_top")
     for tr in targets_rep:
         if tr["gt_uncertainty_frac_of_change"] > cfg.max_gt_uncertainty:
             warnings.append(f"{tr['name']}: Jacobian and partial-volume measurements differ by "
@@ -446,6 +457,8 @@ def inject_atrophy(image: np.ndarray, seg: np.ndarray, spacing, targets: Sequenc
         "calibration": {"sweeps": sweeps_done, "forward_evaluations": n_evals},
         "collateral_top": collateral[:10],
         "collateral_max_abs_pct": max((abs(d["change_pct"]) for d in collateral), default=0.0),
+        "compensation_change": compensation,
+        "compensation_max_pct": max((abs(d["change_pct"]) for d in compensation), default=0.0),
         "warnings": warnings,
         "seconds": time.perf_counter() - t_start,
     }

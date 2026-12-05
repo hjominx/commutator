@@ -175,7 +175,27 @@ DICOM-domain enhancer is not data-consistent.
   20.9–81.9; 7 Guys, 7 HH, 6 IOP). The change was decided on ages and sites alone; no E1
   subject had been segmented, injected or enhanced.
 
+## E1 exclusion log
+
+- **2026-12-06 01:26 KST, SynthSeg QC** (`cmt-segment --qc-report`, original level-0
+  baselines): 20 of 20 at or above 0.65. Lowest 0.667 (IXI115, general grey matter);
+  hippocampus+amygdala lowest 0.820.
+- **2026-12-06 ~01:37 KST, visual check** of 40 figures (`scripts/qc_pairs.py`, 4 %, both
+  sides): every contour lies on the hippocampus and the injected change sits on its
+  border. No segmentation failure. Noted, not excluded: the IOP (GE) images have low
+  grey-white contrast, so the check there leans on the QC scores; horizontal intensity
+  seams in IXI104, IXI148, IXI463 and IXI597 are already in the 1 mm original T1, outside
+  anything the injection touches (baseline equals the original outside the ROI; checked
+  on IXI597).
+- **No subject excluded; no replacement.**
+
 ## Deviations
+
+- **2026-12-06, order of the exclusion checks.** Segmentation of `accel:conv` and
+  `accel:L3_pr40` started at 01:34 KST, about three minutes before the visual check above
+  was finished, instead of after it. No output of those conditions was read before the
+  check, and the check excluded no one, so the set of subjects is the one the
+  pre-registered order would have given.
 
 - **2026-12-05, code correction, no change to any analysis choice.** FreeSurfer 8.2.0
   writes SynthSeg's volume and QC CSVs with a blank first header where the parser expected

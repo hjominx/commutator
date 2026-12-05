@@ -177,6 +177,19 @@ Format: what was wrong → how it was detected (with the measured number) → fi
   before the freeze" in HYPOTHESES.md.
 - **Test:** `test_select.py` (quotas, eligibility, order independence, replacement).
 
+### #18 A segmenter interface written from memory
+- **Wrong:** the first `cmt-segment` passed SynthSeg a text file of inputs and one volume
+  CSV for all of them, to be split by the CSV's subject column.
+- **Detected:** before any real run, against FreeSurfer's SynthSeg page: with a text file
+  as `--i`, `--vol` and `--qc` must also be text files listing one CSV per image. The
+  single-CSV call would have failed on the first chunk. The same page confirms the
+  volumes come from the soft segmentation, so counting label voxels would not reproduce
+  them.
+- **Fix:** one volume and one QC file per image, named after the image; an image counts as
+  done when its CSV holds a row, so an interrupted chunk loses only unfinished images.
+- **Test:** `test_e1.py::test_segment_runner_maps_rows_resumes_and_rejects_short_chunks`
+  (a stand-in segmenter with the documented interface, one that drops an image).
+
 ---
 
 ## Template

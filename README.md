@@ -199,6 +199,9 @@ src/commutator/
   enhance/infer.py     cmt-enhance (dl / dl_eq / classical on E1 pairs)
   enhance/classical.py NLM matched to dl, one operator per subject x protocol
   select.py            cmt-select (E1 subjects: age-stratified, site-balanced, fixed hash order)
+  e1/segment.py        cmt-segment (SynthSeg on every condition, chunked and resumable; QC check)
+  e1/analyze.py        cmt-analyze (κ, MDC95, H-A to H-F with the pre-registered decision rules)
+  e1/quality.py        NEMA SNR and PSNR on sham pairs (H-C matching, H-D bound)
   phantom.py           deterministic digital brain phantom (tests)
   cli.py               cmt-make-pairs
   cli_degrade.py       cmt-degrade
@@ -216,12 +219,16 @@ AI_BUG_LOG.md             AI-generated code errors caught by physics checks
 
 ```bash
 pip install -e ".[dev,train]"
-make test          # 97 tests, ~3 min (phantom injections and a training smoke run included)
+make test          # 104 tests, ~3 min (phantom injections and a training smoke run included)
 make validate      # regenerates docs/*_validation.md (degradation demo needs nilearn)
 
 # real data (FreeSurfer >= 7.3 for mri_synthseg; IXI T1 from brain-development.org)
 cmt-select --ixi-dir /data/IXI-T1 --demographics IXI.xls    # rewrites configs/e1_subjects.txt
 scripts/e1_prepare.sh configs/e1_subjects.txt /data/IXI-T1 work/
+cmt-segment --only original        # then: cmt-segment --qc-report (pre-registered exclusions)
+cmt-segment --dry-run              # what is left, and how long it will take (~1 min per image on CPU)
+cmt-segment                        # every condition in configs/e1_atrophy.yaml, resumable
+cmt-analyze                        # work/e1results/summary.md, hypotheses.json, kappa.csv
 # or one subject:
 cmt-make-pairs --image work/resampled/IXI002_1mm.nii.gz --seg work/synthseg/IXI002_seg.nii.gz \
                 --subject IXI002 --config configs/e1_atrophy.yaml --out work/pairs

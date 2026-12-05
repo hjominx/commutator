@@ -27,6 +27,8 @@ dev = ["pytest>=7.4"]
 cmt-make-pairs = "commutator.cli:make_pairs_main"
 cmt-degrade = "commutator.cli_degrade:main"
 cmt-select = "commutator.select:main"
+cmt-segment = "commutator.e1.segment:main"
+cmt-analyze = "commutator.e1.analyze:main"
 cmt-split = "commutator.enhance.prep:split_main"
 cmt-prep = "commutator.enhance.prep:prep_main"
 cmt-train = "commutator.enhance.train:main"

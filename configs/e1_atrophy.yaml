@@ -57,10 +57,33 @@ degradation:                      # cmt-degrade; protocols mirror Jung et al. 20
     - {name: L3_pr40,     phase_resolution: 0.4, pi_factor: 2.0}
     - {name: VAL_pr60_R3, phase_resolution: 0.6, pi_factor: 3.0}
 
-conditions:                       # week 2-3; each applied identically to both time points
-  - original                      # injected pair as is (segmenter floor)
-  - conv                          # simulated reference acquisition
-  - accel                         # L1-L3, VAL; no enhancement
-  - accel_dl                      # degraded + surrogate enhancer
-  - accel_dl_eq                   # degraded + surrogate with equivariance regulariser (F1)
-  - accel_classical               # degraded + BM4D/NLM at matched SNR gain (E3)
+evaluation:                       # cmt-segment, cmt-analyze (commutator.e1)
+  structures: [left_hippocampus, right_hippocampus]
+  exploratory_structures: [left_amygdala, right_amygdala, left_inf_lat_vent, right_inf_lat_vent]
+  primary_protocol: L3_pr40       # H-A to H-E; `accel_dl` in HYPOTHESES.md = dl:L3_pr40
+  # segmented in this order; "<tag>:<protocol>" reads <pairs>/<subject>/a<level>/<protocol>/<tag>/
+  conditions:
+    - original                    # injected pair as is (segmenter floor)
+    - accel:conv                  # simulated reference acquisition
+    - accel:L3_pr40               # accelerated, no enhancement
+    - dl:L3_pr40                  # H-A, H-E
+    - classical:L3_pr40           # H-C (E3)
+    - dl_eq:L3_pr40               # H-D (F1)
+    - dl:conv                     # H-F: dl on every protocol
+    - dl:L1_pr60
+    - dl:L2_pr50
+    - dl:VAL_pr60_R3
+  exploratory_conditions:         # segmented last, only with --exploratory
+    - accel:L1_pr60
+    - accel:L2_pr50
+    - accel:VAL_pr60_R3
+  mixed:                          # E2 protocol switch: baseline accel:conv, follow-up dl:<protocol>
+    protocols: [L3_pr40, L1_pr60, L2_pr50, VAL_pr60_R3]
+  hf_protocols: [conv, L1_pr60, L2_pr50, L3_pr40, VAL_pr60_R3]
+  equivalence_margin: 0.05        # |delta kappa| below this is negligible
+  snr_match_tolerance: 0.05       # H-C matching and H-D bound, relative SNR gain
+  psnr_drop_max_db: 0.5           # H-D bound
+  e1_tertile_n: 7                 # H-E: subjects in the lowest and highest groups
+  annual_atrophy_pct: {ad: 4.66, control: 1.41}
+  bootstrap: {n: 4000, seed: 0}
+  synthseg: {robust: true, threads: 8, chunk: 40, qc_threshold: 0.65}   # QC: Billot et al. PNAS 2023

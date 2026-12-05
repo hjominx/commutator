@@ -1,10 +1,11 @@
 # Pre-registration — commutator E1–E3, F1
 
-**Status:** draft. Freeze by committing this file *and* the analysis code before any
-real-data pair is segmented. The commit hash below is the registration.
+**Status:** frozen. This file and the analysis code (`commutator/e1`, `configs/`) were
+committed together before any real-data pair was segmented; that commit carries the git
+tag `prereg`.
 
-- Registration commit: `<fill in: git rev-parse HEAD at freeze>`
-- Date (KST): `<fill in>`
+- Registration commit: the commit tagged `prereg` (`git rev-parse prereg`)
+- Date (KST): 2026-12-05
 - Author: Jeong-min Hwang
 
 Anything decided after the freeze goes to **Deviations** at the bottom, dated, with a reason.
@@ -103,8 +104,11 @@ DICOM-domain enhancer is not data-consistent.
 
 ## Exclusions (decided before outcomes are seen)
 
-- SynthSeg `--robust` QC failure or visual segmentation failure on the *original*
-  baseline, logged with reason before any condition is run.
+- SynthSeg-robust QC failure: any region's QC score (a predicted Dice) below 0.65, the
+  threshold of Billot et al. (PNAS 2023), on the level-0 baseline of `original`
+  (`cmt-segment --qc-report`; same anatomy as the original T1). Or a visual segmentation
+  failure in `scripts/qc_pairs.py` at 4 %, both sides. Both are checked, and exclusions
+  logged with reason, after `original` is segmented and before any other condition is.
 - Injection warnings: ROI leakage > 0.02 voxel, gt uncertainty > 1 % of change, any
   non-compensation structure changing by > 0.5 % of its volume.
 - An excluded subject is replaced by the next subject of the same age stratum and site
@@ -137,6 +141,29 @@ DICOM-domain enhancer is not data-consistent.
   NEMA two-realisation difference method.
 - Primary enhancer checkpoint: `best.pt` by mean validation PSNR over L1/L3/VAL, fixed
   before E1 segmentation.
+
+## Implementation decisions fixed at the freeze (2026-12-05)
+
+- **Names.** `accel_dl`, `accel_dl_eq`, `accel_classical` above are `dl:L3_pr40`,
+  `dl_eq:L3_pr40`, `classical:L3_pr40`; `conv` is `accel:conv`. The segmented conditions
+  and their order are `evaluation.conditions` in `configs/e1_atrophy.yaml`.
+- **Segmentation.** SynthSeg-robust 2.0 (FreeSurfer 8.2.0, CPU), every image on its own,
+  volumes from its soft segmentation (`--vol`). `cmt-segment`.
+- **κ, b, MDC95.** Both hippocampi pooled, levels 0/1/2/4 (sham pairs enter at injected 0),
+  injected change = the Jacobian ground truth of each pair. `cmt-analyze`.
+- **H-B.** `mixed:<P>` = baseline `accel:conv`, follow-up `dl:<P>`, level 0, for L1, L2,
+  L3 and VAL.
+- **H-C matching and H-D bound** are measured on the sham pairs, where both time points
+  share one noise-free image: SNR by the NEMA two-acquisition method in eroded cerebral
+  white matter, PSNR against the noise-free injected image inside the head (peak = 99.5th
+  percentile). SNR gain is relative to `accel:<P>`; tolerance ±5 %, PSNR drop ≤ 0.5 dB.
+- **H-E.** Subject-level TIV-normalised hippocampal volume (mean of both sides) from the
+  SynthSeg run on the original T1; the 7 lowest against the 7 highest of 20 subjects;
+  bootstrap resamples subjects within each group.
+- **H-F.** Protocols conv, L1, L2, L3, VAL with A–P phase encoding; UCE per protocol =
+  median over subjects and levels 1/2/4; Spearman ρ with a subject bootstrap. The L–R
+  direction stays exploratory.
+- Tests of the analysis on synthetic volumes with known κ: `tests/test_e1.py`.
 
 ## Changes before the freeze
 

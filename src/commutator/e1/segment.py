@@ -1,0 +1,185 @@
+"""cmt-segment: SynthSeg on every E1 image, in resumable chunks.
+
+One mri_synthseg call per chunk keeps the model load out of the per-image time. With a
+text file as --i, SynthSeg takes text files for --o, --vol and --qc too, one path per
+line (FreeSurfer wiki, SynthSeg), so every image gets its own volume CSV, named after the
+image (layout.image_name). An image counts as segmented once its CSV holds a row; a rerun
+skips those, so a chunk killed halfway loses only its unfinished images.
+
+    <out>/seg/<name>.nii.gz      segmentation (for QC)
+    <out>/vol/<name>.csv         SynthSeg volumes (soft segmentation, mm^3)
+    <out>/qc/<name>.csv          SynthSeg QC scores
+    <out>/chunks.csv             images, seconds and command per chunk
+"""
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pandas as pd
+import yaml
+
+from ..segment.synthseg import read_volumes
+from .layout import Condition, enumerate_images, read_subjects
+
+DEFAULT_SECONDS_PER_IMAGE = 62.0   # SynthSeg-robust 2.0, CPU, 8 threads, Apple Silicon (IXI002)
+
+
+def _strip(name: str) -> str:
+    for ext in (".nii.gz", ".nii", ".mgz"):
+        if name.endswith(ext):
+            return name[: -len(ext)]
+    return name
+
+
+def _valid(csv: Path) -> bool:
+    try:
+        return len(read_volumes(csv)) >= 1
+    except Exception:                           # killed mid-write: segment again
+        return False
+
+
+def done_names(out_dir) -> set[str]:
+    return {p.name[:-4] for p in Path(out_dir, "vol").glob("*.csv") if _valid(p)}
+
+
+def _next_chunk_id(out_dir) -> int:
+    log = Path(out_dir) / "chunks.csv"
+    return int(pd.read_csv(log).chunk.max()) + 1 if log.exists() else 0
+
+
+def synthseg_command(exe, in_txt, out_txt, vol_txt, qc_txt, robust=True, threads=8) -> list[str]:
+    cmd = [exe, "--i", str(in_txt), "--o", str(out_txt), "--vol", str(vol_txt), "--qc", str(qc_txt),
+           "--threads", str(threads), "--cpu"]
+    if robust:
+        cmd.append("--robust")
+    return cmd
+
+
+def run_chunk(jobs, out_dir, chunk_id, exe="mri_synthseg", robust=True, threads=8) -> dict:
+    out_dir = Path(out_dir)
+    stage = out_dir / "stage" / f"chunk_{chunk_id:04d}"
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True)
+    for sub in ("seg", "vol", "qc"):
+        (out_dir / sub).mkdir(parents=True, exist_ok=True)
+    lists = {"in": [], "out": [], "vol": [], "qc": []}
+    for name, path in jobs:
+        link = stage / f"{name}.nii.gz"
+        link.symlink_to(Path(path).resolve())
+        lists["in"].append(str(link))
+        lists["out"].append(str((out_dir / "seg" / f"{name}.nii.gz").resolve()))
+        lists["vol"].append(str((out_dir / "vol" / f"{name}.csv").resolve()))
+        lists["qc"].append(str((out_dir / "qc" / f"{name}.csv").resolve()))
+    for k, v in lists.items():
+        (stage / f"{k}.txt").write_text("\n".join(v) + "\n")
+    cmd = synthseg_command(exe, stage / "in.txt", stage / "out.txt", stage / "vol.txt", stage / "qc.txt",
+                           robust, threads)
+    t0 = time.perf_counter()
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    seconds = time.perf_counter() - t0
+    (stage / "synthseg.log").write_text(proc.stdout + "\n" + proc.stderr)
+    want = {n for n, _ in jobs}
+    got = {n for n in want if _valid(out_dir / "vol" / f"{n}.csv")}
+    ok = proc.returncode == 0 and want == got
+    if ok:
+        shutil.rmtree(stage)                    # on failure the stage and its log stay for inspection
+    rec = {"chunk": chunk_id, "images": len(jobs), "seconds": round(seconds, 1), "ok": ok,
+           "returncode": proc.returncode, "missing": len(want - got), "command": " ".join(cmd)}
+    log = out_dir / "chunks.csv"
+    pd.DataFrame([rec]).to_csv(log, mode="a", header=not log.exists(), index=False)
+    return rec
+
+
+def qc_report(out_dir, subjects, threshold: float, level: float = 0.0) -> pd.DataFrame:
+    """Pre-registered exclusion check: SynthSeg's QC scores (predicted Dice per region) on the
+    level-0 baseline of `original`, the injected sham baseline, which has the anatomy of the
+    original T1. A subject fails if any region scores below the threshold (0.65 in Billot et
+    al., PNAS 2023)."""
+    rows = []
+    for s in subjects:
+        p = Path(out_dir) / "qc" / f"{s}__a{level:g}__original__baseline.csv"
+        if not p.exists():
+            rows.append({"subject": s, "min_qc": float("nan"), "worst_region": "", "status": "not segmented"})
+            continue
+        r = read_volumes(p).iloc[0].apply(pd.to_numeric, errors="coerce").dropna()
+        rows.append({"subject": s, "min_qc": float(r.min()), "worst_region": str(r.idxmin()),
+                     "status": "FAIL" if r.min() < threshold else "ok"})
+    return pd.DataFrame(rows)
+
+
+def seconds_per_image(out_dir) -> float:
+    log = Path(out_dir) / "chunks.csv"
+    if log.exists():
+        df = pd.read_csv(log)
+        df = df[df.ok.astype(bool) & (df.images > 0)]
+        if len(df):
+            return float(df.seconds.sum() / df.images.sum())
+    return DEFAULT_SECONDS_PER_IMAGE
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="SynthSeg every E1 image (resumable, chunked).")
+    ap.add_argument("--pairs", default="work/pairs")
+    ap.add_argument("--subjects", default="configs/e1_subjects.txt")
+    ap.add_argument("--config", default="configs/e1_atrophy.yaml")
+    ap.add_argument("--out", default="work/e1seg")
+    ap.add_argument("--only", nargs="*", default=None, help="conditions to segment (default: config list)")
+    ap.add_argument("--exploratory", action="store_true", help="also segment exploratory conditions")
+    ap.add_argument("--max-images", type=int, default=None, help="stop after this many images")
+    ap.add_argument("--dry-run", action="store_true", help="count what is pending and estimate the time")
+    ap.add_argument("--qc-report", action="store_true",
+                    help="print the pre-registered QC check on original level-0 baselines and stop")
+    ap.add_argument("--exe", default="mri_synthseg")
+    a = ap.parse_args(argv)
+
+    cfg = yaml.safe_load(Path(a.config).read_text())
+    ev = cfg["evaluation"]
+    conds = a.only or (ev["conditions"] + (ev.get("exploratory_conditions", []) if a.exploratory else []))
+    conds = [Condition.parse(c) for c in conds]
+    subjects = read_subjects(a.subjects)
+    if a.qc_report:
+        rep = qc_report(a.out, subjects, float(ev["synthseg"]["qc_threshold"]))
+        rep.to_csv(Path(a.out) / "qc_original.csv", index=False)
+        print(rep.to_string(index=False))
+        return int((rep.status == "FAIL").any())
+    found, missing = enumerate_images(a.pairs, subjects, cfg["levels_pct"], conds)
+    done = done_names(a.out)
+    todo = [(n, p) for n, p in found if n not in done]
+    if a.max_images is not None:
+        todo = todo[: a.max_images]
+    spi = seconds_per_image(a.out)
+    by_cond = pd.Series([n.split("__")[2] for n, _ in todo], dtype=object).value_counts(sort=False)
+    print(f"{len(subjects)} subjects, {len(conds)} conditions: {len(found)} images exist, "
+          f"{len(done)} segmented, {len(todo)} to do, {len(missing)} not made yet")
+    if len(by_cond):
+        print(by_cond.to_string())
+    print(f"estimate {len(todo) * spi / 3600:.1f} h at {spi:.0f} s/image")
+    if a.dry_run or not todo:
+        return 0
+    if shutil.which(a.exe) is None:
+        raise SystemExit(f"{a.exe} not found; source FreeSurfer first")
+    sc = ev["synthseg"]
+    step = int(sc["chunk"])
+    t_start, n_done = time.perf_counter(), 0
+    for i in range(0, len(todo), step):
+        jobs = todo[i:i + step]
+        rec = run_chunk(jobs, a.out, _next_chunk_id(a.out), a.exe, bool(sc["robust"]), int(sc["threads"]))
+        if not rec["ok"]:
+            print(f"chunk {rec['chunk']} FAILED (returncode {rec['returncode']}, {rec['missing']} missing); "
+                  f"see {Path(a.out) / 'stage' / ('chunk_%04d' % rec['chunk']) / 'synthseg.log'}", flush=True)
+            return 1
+        n_done += rec["images"]
+        rate = (time.perf_counter() - t_start) / n_done
+        print(f"chunk {rec['chunk']}: {rec['images']} images in {rec['seconds']:.0f} s; "
+              f"{n_done}/{len(todo)} done, ~{(len(todo) - n_done) * rate / 3600:.1f} h left", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

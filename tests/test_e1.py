@@ -55,6 +55,23 @@ def test_names_round_trip_and_paths(tmp_path):
         Condition.parse("dl")
 
 
+def test_reads_synthseg_csv_with_blank_first_header(tmp_path):
+    # header and row as FreeSurfer 8.2.0 mri_synthseg wrote them on IXI062 (first real chunk)
+    p = tmp_path / "v.csv"
+    p.write_text(",total intracranial,left hippocampus,right hippocampus\n"
+                 "IXI062__a0__original__baseline,1595087.0,4446.614,4296.002\n")
+    from commutator.segment.synthseg import read_volumes
+    v = read_volumes(p)
+    assert list(v.index) == ["IXI062__a0__original__baseline"]
+    assert list(v.columns) == ["tiv", "left_hippocampus", "right_hippocampus"]
+    q = tmp_path / "IXI062__a0__original__baseline.csv"
+    q.write_text(",general white matter,hippocampus+amygdala\nIXI062__a0__original__baseline,0.8542,0.8697\n")
+    (tmp_path / "qc").mkdir()
+    q.rename(tmp_path / "qc" / q.name)
+    rep = segment.qc_report(tmp_path, ["IXI062"], 0.65)
+    assert rep.status[0] == "ok" and rep.min_qc[0] == pytest.approx(0.8542)
+
+
 def test_read_subjects_skips_comments(tmp_path):
     p = tmp_path / "s.txt"
     p.write_text("# header\nIXI062-Guys-0740-T1\n\nIXI276-HH-1840-T1\n")

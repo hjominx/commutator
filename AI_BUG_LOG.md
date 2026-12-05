@@ -190,6 +190,15 @@ Format: what was wrong → how it was detected (with the measured number) → fi
 - **Test:** `test_e1.py::test_segment_runner_maps_rows_resumes_and_rejects_short_chunks`
   (a stand-in segmenter with the documented interface, one that drops an image).
 
+### #19 A header that was not there
+- **Wrong:** `read_volumes` looked for a `subject` column; FreeSurfer 8.2.0's mri_synthseg
+  leaves the first header blank, so the image name arrived as an unnamed column.
+- **Detected:** reading the first two real CSVs (IXI062, level 0) while the first chunk ran.
+- **Effect:** none on results: images are named by their own CSV files and the QC check
+  reads one row per file. A multi-row CSV would have lost its row names.
+- **Fix:** a blank first column of names is read as `subject`; logged under Deviations.
+- **Test:** `test_e1.py::test_reads_synthseg_csv_with_blank_first_header` (the real header).
+
 ---
 
 ## Template

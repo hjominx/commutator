@@ -177,4 +177,9 @@ DICOM-domain enhancer is not data-consistent.
 
 ## Deviations
 
-_None yet._
+- **2026-12-05, code correction, no change to any analysis choice.** FreeSurfer 8.2.0
+  writes SynthSeg's volume and QC CSVs with a blank first header where the parser expected
+  `subject`. `read_volumes` now takes a blank first column of names as `subject`. Results
+  are unaffected: `cmt-analyze` names each image by its own CSV file, and the QC check
+  reads the one row of each file. Found on the first chunk of `original`, before any
+  outcome was computed.

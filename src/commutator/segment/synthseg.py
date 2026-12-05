@@ -61,6 +61,9 @@ def _canon(col: str) -> str:
 def read_volumes(csv_path) -> pd.DataFrame:
     """Return one row per input image, columns in canonical snake_case (mm^3)."""
     df = pd.read_csv(csv_path)
+    first = df.columns[0]
+    if str(first).startswith("Unnamed") and not pd.api.types.is_numeric_dtype(df[first]):
+        df = df.rename(columns={first: "subject"})    # FreeSurfer 8.2 leaves this header blank
     df.columns = [_canon(c) for c in df.columns]
     if "subject" in df.columns:
         df["subject"] = df["subject"].astype(str).map(lambda s: Path(s).name)

@@ -72,23 +72,60 @@ def file_sha256(path) -> str:
     return h.hexdigest()
 
 
+def _finished(out_dir: Path, model_sha, classical_match) -> bool:
+    """A pair counts as done when its enhance.json (written after both images) names the
+    same model or the same matched tag."""
+    j = out_dir / "enhance.json"
+    if not (j.exists() and (out_dir / "baseline.nii.gz").exists() and (out_dir / "followup.nii.gz").exists()):
+        return False
+    try:
+        rec = json.loads(j.read_text())
+    except ValueError:
+        return False
+    return rec.get("model_sha256") == model_sha and rec.get("classical_match") == classical_match
+
+
+def _classical_operator(pairs_dir: Path, protocol: str, tag: str, classical_match: str) -> dict:
+    """One NLM operator per subject and protocol, tuned on the baseline of the lowest level
+    (the sham pair) and kept in <pairs>/<tag>_<protocol>_operator.json, so a rerun after an
+    interruption applies the same operator instead of tuning on whichever pair comes first."""
+    f = pairs_dir / f"{tag}_{protocol}_operator.json"
+    if f.exists():
+        return json.loads(f.read_text())
+    from .classical import tune_h
+    lvl = min((d for d in pairs_dir.iterdir() if d.is_dir() and d.name.startswith("a")
+               and (d / protocol / "degrade.json").exists()), key=lambda d: float(d.name[1:]))
+    v = dio.load(lvl / protocol / "baseline.nii.gz")
+    ref = dio.load(lvl / protocol / classical_match / "baseline.nii.gz").data
+    seg_p = lvl / "gtseg_baseline.nii.gz"
+    wm = np.isin(dio.load_labels(seg_p).data, WM_LABELS) if seg_p.exists() else None
+    op = {**tune_h(v.data, ref, wm), "tuned_on": f"{lvl.name}/baseline"}
+    f.write_text(json.dumps(op, indent=2, default=float))
+    return op
+
+
 def enhance_pairs(pairs_dir, tag: str, model=None, model_path=None, protocols=None, strength: float = 1.0,
-                  device="cpu", classical_match: str | None = None) -> list[dict]:
+                  device="cpu", classical_match: str | None = None, redo: bool = False) -> list[dict]:
     """Enhance every degraded pair under ``pairs_dir``. With ``model=None`` and
     ``classical_match`` set, uses NLM tuned to the noise reduction that the ``classical_match``
-    tag achieved on the same scan (E3)."""
+    tag achieved on the same scan (E3). Pairs already enhanced with the same model (or the
+    same matched tag) are skipped unless ``redo``."""
     pairs_dir = Path(pairs_dir)
     rows = []
     tuned_h: dict[str, dict] = {}       # classical: one operator per protocol for this subject
+    model_sha = file_sha256(model_path) if model_path else None
     for lvl in sorted((d for d in pairs_dir.iterdir() if d.is_dir() and d.name.startswith("a")),
                       key=lambda d: float(d.name[1:])):
         for pdir in sorted(d for d in lvl.iterdir() if d.is_dir() and (d / "degrade.json").exists()):
             if protocols and pdir.name not in protocols:
                 continue
+            out_dir = pdir / tag
+            if not redo and _finished(out_dir, model_sha, classical_match):
+                print(f"{lvl.name}/{pdir.name}/{tag} already done, skipped", flush=True)
+                continue
             meta = json.loads((pdir / "degrade.json").read_text())
             prot = meta["baseline"]["protocol"]
             axes_idx = meta["axes"]
-            out_dir = pdir / tag
             infos = {}
             for tp in ("baseline", "followup"):
                 v = dio.load(pdir / f"{tp}.nii.gz")
@@ -96,18 +133,18 @@ def enhance_pairs(pairs_dir, tag: str, model=None, model_path=None, protocols=No
                 if model is not None:
                     img, info = enhance_volume(model, v.data, v.affine, prot, strength, axes, device)
                 else:
-                    from .classical import nlm_apply, tune_h
+                    from .classical import nlm_apply
                     ref = dio.load(pdir / classical_match / f"{tp}.nii.gz").data
                     seg_p = lvl / f"gtseg_{tp}.nii.gz"      # labels of this time point (QC map)
                     wm = np.isin(dio.load_labels(seg_p).data, WM_LABELS) if seg_p.exists() else None
                     if pdir.name not in tuned_h:
-                        tuned_h[pdir.name] = {**tune_h(v.data, ref, wm), "tuned_on": f"{lvl.name}/{tp}"}
+                        tuned_h[pdir.name] = _classical_operator(pairs_dir, pdir.name, tag, classical_match)
                     img, info = nlm_apply(v.data, tuned_h[pdir.name], ref, wm)
                 dio.save(img, v, out_dir / f"{tp}.nii.gz", np.float32)
                 infos[tp] = info
             rec = {"level": lvl.name, "protocol": pdir.name, "tag": tag, "strength": strength,
                    "model": str(model_path) if model_path else None,
-                   "model_sha256": file_sha256(model_path) if model_path else None,
+                   "model_sha256": model_sha,
                    "classical_match": classical_match, **{f"{tp}_{k}": v for tp, inf in infos.items() for k, v in inf.items()
                                                           if not isinstance(v, (list, dict))}}
             (out_dir / "enhance.json").write_text(json.dumps(rec, indent=2, default=float))
@@ -132,6 +169,7 @@ def main(argv=None):
     ap.add_argument("--protocols", nargs="*", default=None)
     ap.add_argument("--strength", type=float, default=1.0)
     ap.add_argument("--device", default="auto")
+    ap.add_argument("--redo", action="store_true", help="enhance again pairs that are already done")
     a = ap.parse_args(argv)
     if (a.model is None) == (a.classical_match is None):
         ap.error("give exactly one of --model or --classical-match")
@@ -140,7 +178,7 @@ def main(argv=None):
         from .train import load_model, pick_device
         dev = pick_device(a.device)
         model, _ = load_model(a.model, dev)
-    enhance_pairs(a.pairs, a.tag, model, a.model, a.protocols, a.strength, dev, a.classical_match)
+    enhance_pairs(a.pairs, a.tag, model, a.model, a.protocols, a.strength, dev, a.classical_match, a.redo)
     return 0
 
 

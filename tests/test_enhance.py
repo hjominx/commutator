@@ -269,3 +269,53 @@ def test_nlm_matching_reaches_the_target(phantom):
     out, info = nlm_apply(noisy, tuned, ref, wm)
     assert abs(info["hf_ratio_full"] / info["hf_ratio_target_full"] - 1) < 0.05
     assert hf_residual(out, wm) < hf_residual(noisy, wm)
+
+
+# ---------------------------------------------------------------- restart after an interruption
+
+def _tiny_pairs(root, img, seg):
+    """Two levels x one protocol, laid out as cmt-degrade writes them."""
+    aff = np.eye(4) * 1.5
+    aff[3, 3] = 1
+    meta = {"baseline": {"protocol": {"phase_resolution": 0.4, "pi_factor": 2.0}},
+            "axes": {"readout": 2, "pe1": 1, "pe2": 0}}
+    rng = np.random.default_rng(0)
+    for lv in ("a0", "a2"):
+        d = root / lv / "L3_pr40"
+        d.mkdir(parents=True)
+        (d / "degrade.json").write_text(json.dumps(meta))
+        nib.save(nib.Nifti1Image(seg.astype(np.int32), aff), root / lv / "gtseg_baseline.nii.gz")
+        nib.save(nib.Nifti1Image(seg.astype(np.int32), aff), root / lv / "gtseg_followup.nii.gz")
+        for tp in ("baseline", "followup"):
+            vol = img * 900 + 30 + rng.normal(0, 25, img.shape)
+            nib.save(nib.Nifti1Image(vol.astype(np.float32), aff), d / f"{tp}.nii.gz")
+
+
+def test_enhance_pairs_skips_finished_pairs_and_keeps_the_nlm_operator(tmp_path):
+    from commutator.enhance.infer import enhance_pairs
+    from commutator.enhance.train import save_ckpt
+    img, seg, sp = make_phantom(spacing=(1.5, 1.5, 1.5))
+    root = tmp_path / "IXI001"
+    _tiny_pairs(root, img, seg)
+    cfg = load_config(None, {"model": {"base": 8, "depth": 3, "emb": 16}})
+    m = ContextUNet(in_slices=3, base=8, depth=3, emb=16)
+    ck = tmp_path / "m.pt"
+    save_ckpt(ck, m, torch.optim.Adam(m.parameters()), 0, cfg)
+
+    first = enhance_pairs(root, "dl", m, ck)
+    assert len(first) == 2
+    out = root / "a2" / "L3_pr40" / "dl" / "followup.nii.gz"
+    t0 = out.stat().st_mtime_ns
+    assert enhance_pairs(root, "dl", m, ck) == []                     # nothing redone
+    assert out.stat().st_mtime_ns == t0
+    (root / "a2" / "L3_pr40" / "dl" / "enhance.json").unlink()        # an interrupted pair
+    assert [r["level"] for r in enhance_pairs(root, "dl", m, ck)] == ["a2"]
+
+    nlm1 = enhance_pairs(root, "classical", classical_match="dl")
+    op = json.loads((root / "classical_L3_pr40_operator.json").read_text())
+    assert op["tuned_on"] == "a0/baseline"
+    # interrupted after the sham pair: the rerun must reuse the operator tuned on it
+    (root / "a2" / "L3_pr40" / "classical" / "enhance.json").unlink()
+    nlm2 = enhance_pairs(root, "classical", classical_match="dl")
+    assert [r["level"] for r in nlm2] == ["a2"]
+    assert nlm2[0]["baseline_h"] == pytest.approx(nlm1[1]["baseline_h"]) == pytest.approx(op["h"])

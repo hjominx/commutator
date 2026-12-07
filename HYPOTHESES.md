@@ -189,6 +189,23 @@ DICOM-domain enhancer is not data-consistent.
   on IXI597).
 - **No subject excluded; no replacement.**
 
+## F1 weight selection log
+
+Candidates are trained from the largest weight down and the search stops at the first that
+meets the bound. The rule picks the largest passing weight, so this gives the same answer
+as training all four. Best validation PSNR is the mean over L1, L3 and VAL (what
+`cmt-train` tracks); bound = dl's best minus 0.5 dB. `scripts/f1_select.py` applies the
+rule and writes `runs/f1_selection.json`.
+
+| weight | best PSNR (dB) | at iteration | drop vs dl (dB) | relative commutator | bound |
+|---|---|---|---|---|---|
+| 0 (dl) | 30.861 | 30000 | – | 0.139 | – |
+| 1.0 | 28.677 | 28000 | 2.184 | 0.005 | missed |
+| 0.3 | 29.551 | 19000 | 1.309 | 0.014 | missed |
+
+Threshold 30.361 dB. Both weights pull the network towards the identity, which has a
+commutator of zero: change passes through, the image is barely enhanced.
+
 ## Deviations
 
 - **2026-12-06, order of the exclusion checks.** Segmentation of `accel:conv` and

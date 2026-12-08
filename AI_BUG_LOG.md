@@ -199,6 +199,17 @@ Format: what was wrong → how it was detected (with the measured number) → fi
 - **Fix:** a blank first column of names is read as `subject`; logged under Deviations.
 - **Test:** `test_e1.py::test_reads_synthseg_csv_with_blank_first_header` (the real header).
 
+### #20 A log that outgrew its header
+- **Wrong:** the stall watchdog added two columns to `chunks.csv`, and new rows were
+  appended under the old seven-column header. The next run could not read its own log.
+- **Detected:** on the Mac, right after the first chunk of the restarted run (ParserError,
+  "expected 7 fields, saw 9"). The test had started from an empty folder.
+- **Effect:** the run stopped after 10 images; no image or volume was affected.
+- **Fix:** the log is read row by row in either layout and rewritten in the current one
+  before the next append.
+- **Test:** `test_e1.py::test_chunk_log_written_in_the_old_layout_is_read_and_migrated`,
+  built from the Mac's log as it was.
+
 ---
 
 ## Template

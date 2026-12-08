@@ -308,3 +308,20 @@ def test_segment_watchdog_kills_a_stalled_call_and_finishes(tmp_path):
     log = pd.read_csv(out / "chunks.csv")
     assert bool(log.stalled.iloc[0]) and int(log.done.iloc[0]) == 1
     assert log.ok.iloc[1:].astype(bool).all()
+
+
+def test_chunk_log_written_in_the_old_layout_is_read_and_migrated(tmp_path):
+    # the Mac's log on 2026-12-08: 13 rows in the 7-column layout, then one 9-column row
+    out = tmp_path / "seg"
+    out.mkdir()
+    old = "chunk,images,seconds,ok,returncode,missing,command\n" + "".join(
+        f"{i},40,3000.0,True,0,0,mri_synthseg --i x\n" for i in range(12))
+    old += "12,10,1234.0,True,0,0,False,10,mri_synthseg --i y\n"
+    (out / "chunks.csv").write_text(old)
+    assert segment._next_chunk_id(out) == 13
+    assert segment.seconds_per_image(out) > 0
+    segment._append_log(out, {"chunk": 13, "images": 10, "seconds": 900.0, "ok": True, "returncode": 0,
+                              "missing": 0, "stalled": False, "done": 10, "command": "c"})
+    df = pd.read_csv(out / "chunks.csv")
+    assert list(df.columns) == segment.LOG_KEYS and list(df.chunk) == list(range(14))
+    assert int(df.done.iloc[0]) == 40 and int(df.done.iloc[12]) == 10

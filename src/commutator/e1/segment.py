@@ -14,6 +14,7 @@ skips those, so a chunk killed halfway loses only its unfinished images.
 from __future__ import annotations
 
 import argparse
+import csv
 import os
 import shutil
 import signal
@@ -49,9 +50,46 @@ def done_names(out_dir) -> set[str]:
     return {p.name[:-4] for p in Path(out_dir, "vol").glob("*.csv") if _valid(p)}
 
 
-def _next_chunk_id(out_dir) -> int:
+LOG_KEYS = ["chunk", "images", "seconds", "ok", "returncode", "missing", "stalled", "done", "command"]
+_OLD_KEYS = ["chunk", "images", "seconds", "ok", "returncode", "missing", "command"]   # before 2026-12-08
+
+
+def read_log(out_dir) -> pd.DataFrame:
+    """chunks.csv as a table, whichever of the two row layouts each line was written in."""
     log = Path(out_dir) / "chunks.csv"
-    return int(pd.read_csv(log).chunk.max()) + 1 if log.exists() else 0
+    if not log.exists():
+        return pd.DataFrame(columns=LOG_KEYS)
+    rows = []
+    with open(log, newline="") as f:
+        for i, row in enumerate(csv.reader(f)):
+            if i == 0 or not row:
+                continue
+            keys = LOG_KEYS if len(row) == len(LOG_KEYS) else _OLD_KEYS if len(row) == len(_OLD_KEYS) else None
+            if keys:
+                rows.append(dict(zip(keys, row)))
+    df = pd.DataFrame(rows, columns=LOG_KEYS)
+    for c in ("chunk", "images", "returncode", "missing"):
+        df[c] = pd.to_numeric(df[c], errors="coerce")
+    df["seconds"] = pd.to_numeric(df.seconds, errors="coerce")
+    for c in ("ok", "stalled"):
+        df[c] = df[c].astype(str).str.lower().eq("true")
+    df["done"] = pd.to_numeric(df["done"], errors="coerce").fillna(df.images.where(df.ok, df.images - df.missing))
+    return df
+
+
+def _append_log(out_dir, rec: dict) -> None:
+    log = Path(out_dir) / "chunks.csv"
+    if log.exists():
+        with open(log, newline="") as f:
+            header = next(csv.reader(f), [])
+        if header != LOG_KEYS:                  # rewrite an older log in the current layout
+            read_log(out_dir).to_csv(log, index=False)
+    pd.DataFrame([rec])[LOG_KEYS].to_csv(log, mode="a", header=not log.exists(), index=False)
+
+
+def _next_chunk_id(out_dir) -> int:
+    ids = read_log(out_dir).chunk.dropna()
+    return int(ids.max()) + 1 if len(ids) else 0
 
 
 def synthseg_command(exe, in_txt, out_txt, vol_txt, qc_txt, robust=True, threads=8) -> list[str]:
@@ -114,8 +152,7 @@ def run_chunk(jobs, out_dir, chunk_id, exe="mri_synthseg", robust=True, threads=
     rec = {"chunk": chunk_id, "images": len(jobs), "seconds": round(seconds, 1), "ok": ok,
            "returncode": proc.returncode, "missing": len(want - got), "stalled": stalled,
            "done": len(got), "command": " ".join(cmd)}
-    log = out_dir / "chunks.csv"
-    pd.DataFrame([rec]).to_csv(log, mode="a", header=not log.exists(), index=False)
+    _append_log(out_dir, rec)
     return rec
 
 
@@ -137,12 +174,10 @@ def qc_report(out_dir, subjects, threshold: float, level: float = 0.0) -> pd.Dat
 
 
 def seconds_per_image(out_dir) -> float:
-    log = Path(out_dir) / "chunks.csv"
-    if log.exists():
-        df = pd.read_csv(log)
-        df = df[df.ok.astype(bool) & (df.images > 0)]
-        if len(df):
-            return float(df.seconds.sum() / df.images.sum())
+    df = read_log(out_dir)
+    df = df[df.ok & (df.images > 0)]
+    if len(df):
+        return float(df.seconds.sum() / df.images.sum())
     return DEFAULT_SECONDS_PER_IMAGE
 
 

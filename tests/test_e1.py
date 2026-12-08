@@ -263,3 +263,48 @@ def test_nema_snr_and_quality_table(tmp_path):
     m = analyze.h_c_match(q.reset_index(), "L3_pr40", 0.05)
     b = analyze.h_d_bound(q.reset_index(), "L3_pr40", 0.5, 0.05)
     assert m["ok"] and b["ok"] and b["psnr_drop_db"] == pytest.approx(20 * np.log10(5.2 / 5.0), abs=0.2)
+
+
+STALLING = textwrap.dedent("""\
+    #!{python}
+    # stands in for a SynthSeg call that hangs after its first image, once
+    import os, sys, time, nibabel as nib, numpy as np
+    a = dict(zip(sys.argv[1::2], sys.argv[2::2]))
+    read = lambda k: open(a[k]).read().split()
+    flag = "{flag}"
+    for k, (i, o, v, q) in enumerate(zip(read("--i"), read("--o"), read("--vol"), read("--qc"))):
+        if k == 1 and not os.path.exists(flag):
+            open(flag, "w").close()
+            time.sleep(300)
+        img = nib.load(i)
+        m = float(np.asarray(img.dataobj).mean())
+        nib.save(nib.Nifti1Image(np.zeros(img.shape, np.int32), img.affine), o)
+        name = i.split("/")[-1].replace(".nii.gz", "")
+        open(v, "w").write("subject,total intracranial,left hippocampus,right hippocampus\\n"
+                           f"{{name}},1500000,{{1000 * m}},{{1100 * m}}\\n")
+        open(q, "w").write("subject,general white matter\\n" f"{{name}},0.9\\n")
+""")
+
+
+def test_segment_watchdog_kills_a_stalled_call_and_finishes(tmp_path):
+    import time
+    cfg = _config(tmp_path, chunk=3)
+    root = tmp_path / "pairs"
+    subj = tmp_path / "subjects.txt"
+    subj.write_text("IXI001-Guys-0001-T1\n")
+    for lv in LEVELS:
+        _img(root / f"IXI001/a{lv}/baseline.nii.gz", 1.0 + lv)
+        _img(root / f"IXI001/a{lv}/followup.nii.gz", 2.0 + lv)
+    exe = tmp_path / "stalling_synthseg"
+    exe.write_text(STALLING.format(python=sys.executable, flag=tmp_path / "stalled_once"))
+    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    out = tmp_path / "seg"
+    t0 = time.perf_counter()
+    assert segment.main(["--pairs", str(root), "--subjects", str(subj), "--config", str(cfg), "--out", str(out),
+                         "--only", "original", "--exe", str(exe), "--stall-minutes", "0.03",
+                         "--poll-seconds", "0.2"]) == 0
+    assert time.perf_counter() - t0 < 60                       # the 300 s hang was cut short
+    assert len(segment.done_names(out)) == 8
+    log = pd.read_csv(out / "chunks.csv")
+    assert bool(log.stalled.iloc[0]) and int(log.done.iloc[0]) == 1
+    assert log.ok.iloc[1:].astype(bool).all()

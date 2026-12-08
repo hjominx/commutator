@@ -202,9 +202,14 @@ rule and writes `runs/f1_selection.json`.
 | 0 (dl) | 30.861 | 30000 | – | 0.139 | – |
 | 1.0 | 28.677 | 28000 | 2.184 | 0.005 | missed |
 | 0.3 | 29.551 | 19000 | 1.309 | 0.014 | missed |
+| 0.1 | 30.006 | 26000 | 0.854 | 0.022 | missed |
+| **0.03** | **30.379** | **27000** | **0.482** | **0.042** | **met** |
 
-Threshold 30.361 dB. Both weights pull the network towards the identity, which has a
-commutator of zero: change passes through, the image is barely enhanced.
+Threshold 30.361 dB. **Chosen: eq_weight = 0.03** (`runs/dl_eq_w0.03/best.pt`, iteration
+27000), 2026-12-08 01:43 UTC, by `scripts/f1_select.py` before any E1 volume of `dl_eq`
+was read. The larger weights pull the network towards the identity, which has a
+commutator of zero: change passes through, the image is barely enhanced. At the chosen
+weight the relative commutator on validation is 0.042 against dl's 0.139.
 
 ## Deviations
 

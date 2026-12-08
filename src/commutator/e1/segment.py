@@ -14,7 +14,9 @@ skips those, so a chunk killed halfway loses only its unfinished images.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -60,7 +62,11 @@ def synthseg_command(exe, in_txt, out_txt, vol_txt, qc_txt, robust=True, threads
     return cmd
 
 
-def run_chunk(jobs, out_dir, chunk_id, exe="mri_synthseg", robust=True, threads=8) -> dict:
+def run_chunk(jobs, out_dir, chunk_id, exe="mri_synthseg", robust=True, threads=8,
+              stall_s: float | None = None, poll_s: float = 30.0) -> dict:
+    """Segment ``jobs`` in one SynthSeg call. With ``stall_s``, a call that finishes no image
+    for that long (awake time; a sleeping Mac does not count) is killed with its whole process
+    group: on 2026-12-07/08 SynthSeg twice stopped mid-chunk and sat idle for hours."""
     out_dir = Path(out_dir)
     stage = out_dir / "stage" / f"chunk_{chunk_id:04d}"
     if stage.exists():
@@ -80,17 +86,34 @@ def run_chunk(jobs, out_dir, chunk_id, exe="mri_synthseg", robust=True, threads=
         (stage / f"{k}.txt").write_text("\n".join(v) + "\n")
     cmd = synthseg_command(exe, stage / "in.txt", stage / "out.txt", stage / "vol.txt", stage / "qc.txt",
                            robust, threads)
-    t0 = time.perf_counter()
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    seconds = time.perf_counter() - t0
-    (stage / "synthseg.log").write_text(proc.stdout + "\n" + proc.stderr)
     want = {n for n, _ in jobs}
+    n_ready = lambda: sum(_valid(out_dir / "vol" / f"{n}.csv") for n in want)
+    t0 = time.perf_counter()
+    stalled = False
+    with open(stage / "synthseg.log", "w") as log_f:
+        proc = subprocess.Popen(cmd, stdout=log_f, stderr=subprocess.STDOUT, start_new_session=True)
+        last_n, last_t = 0, t0
+        while proc.poll() is None:
+            time.sleep(poll_s)
+            n, now = n_ready(), time.perf_counter()
+            if n > last_n:
+                last_n, last_t = n, now
+            elif stall_s and now - last_t > stall_s:
+                stalled = True
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
+                break
+    seconds = time.perf_counter() - t0
     got = {n for n in want if _valid(out_dir / "vol" / f"{n}.csv")}
-    ok = proc.returncode == 0 and want == got
+    ok = proc.returncode == 0 and want == got and not stalled
     if ok:
         shutil.rmtree(stage)                    # on failure the stage and its log stay for inspection
     rec = {"chunk": chunk_id, "images": len(jobs), "seconds": round(seconds, 1), "ok": ok,
-           "returncode": proc.returncode, "missing": len(want - got), "command": " ".join(cmd)}
+           "returncode": proc.returncode, "missing": len(want - got), "stalled": stalled,
+           "done": len(got), "command": " ".join(cmd)}
     log = out_dir / "chunks.csv"
     pd.DataFrame([rec]).to_csv(log, mode="a", header=not log.exists(), index=False)
     return rec
@@ -136,6 +159,11 @@ def main(argv=None):
     ap.add_argument("--qc-report", action="store_true",
                     help="print the pre-registered QC check on original level-0 baselines and stop")
     ap.add_argument("--exe", default="mri_synthseg")
+    ap.add_argument("--chunk", type=int, default=None, help="images per SynthSeg call (default: config)")
+    ap.add_argument("--stall-minutes", type=float, default=15.0,
+                    help="kill and restart a SynthSeg call that finishes no image for this long (0: never)")
+    ap.add_argument("--max-restarts", type=int, default=50)
+    ap.add_argument("--poll-seconds", type=float, default=30.0)
     a = ap.parse_args(argv)
 
     cfg = yaml.safe_load(Path(a.config).read_text())
@@ -165,19 +193,32 @@ def main(argv=None):
     if shutil.which(a.exe) is None:
         raise SystemExit(f"{a.exe} not found; source FreeSurfer first")
     sc = ev["synthseg"]
-    step = int(sc["chunk"])
-    t_start, n_done = time.perf_counter(), 0
-    for i in range(0, len(todo), step):
-        jobs = todo[i:i + step]
-        rec = run_chunk(jobs, a.out, _next_chunk_id(a.out), a.exe, bool(sc["robust"]), int(sc["threads"]))
-        if not rec["ok"]:
+    step = int(a.chunk or sc["chunk"])
+    stall_s = a.stall_minutes * 60 if a.stall_minutes > 0 else None
+    total, n_done, restarts = len(todo), 0, 0
+    t_start = time.perf_counter()
+    while todo:
+        jobs = todo[:step]
+        rec = run_chunk(jobs, a.out, _next_chunk_id(a.out), a.exe, bool(sc["robust"]), int(sc["threads"]),
+                        stall_s, a.poll_seconds)
+        n_done += rec["done"]
+        log = Path(a.out) / "stage" / ("chunk_%04d" % rec["chunk"]) / "synthseg.log"
+        if rec["stalled"]:
+            restarts += 1
+            print(f"chunk {rec['chunk']} STALLED after {rec['done']}/{rec['images']} images; killed, "
+                  f"restarting ({restarts}/{a.max_restarts}); log {log}", flush=True)
+            if restarts > a.max_restarts:
+                return 1
+        elif not rec["ok"]:
             print(f"chunk {rec['chunk']} FAILED (returncode {rec['returncode']}, {rec['missing']} missing); "
-                  f"see {Path(a.out) / 'stage' / ('chunk_%04d' % rec['chunk']) / 'synthseg.log'}", flush=True)
+                  f"see {log}", flush=True)
             return 1
-        n_done += rec["images"]
-        rate = (time.perf_counter() - t_start) / n_done
-        print(f"chunk {rec['chunk']}: {rec['images']} images in {rec['seconds']:.0f} s; "
-              f"{n_done}/{len(todo)} done, ~{(len(todo) - n_done) * rate / 3600:.1f} h left", flush=True)
+        else:
+            rate = (time.perf_counter() - t_start) / max(n_done, 1)
+            print(f"chunk {rec['chunk']}: {rec['images']} images in {rec['seconds']:.0f} s; "
+                  f"{n_done}/{total} done, ~{(total - n_done) * rate / 3600:.1f} h left", flush=True)
+        done = done_names(a.out)
+        todo = [(n, p) for n, p in todo if n not in done]
     return 0
 
 

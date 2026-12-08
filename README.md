@@ -219,7 +219,7 @@ AI_BUG_LOG.md             AI-generated code errors caught by physics checks
 
 ```bash
 pip install -e ".[dev,train]"
-make test          # 108 tests, ~3 min (phantom injections and a training smoke run included)
+make test          # 109 tests, ~3 min (phantom injections and a training smoke run included)
 make validate      # regenerates docs/*_validation.md (degradation demo needs nilearn)
 
 # real data (FreeSurfer >= 7.3 for mri_synthseg; IXI T1 from brain-development.org)

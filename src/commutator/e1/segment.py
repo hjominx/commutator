@@ -173,6 +173,52 @@ def qc_report(out_dir, subjects, threshold: float, level: float = 0.0) -> pd.Dat
     return pd.DataFrame(rows)
 
 
+HIPPOCAMPI = ("left_hippocampus", "right_hippocampus")
+
+
+def technical_screen(out_dir, min_qc: float = 0.5, tiv_band=(0.9, 1.1)) -> pd.DataFrame:
+    """Processing-failure screen over every segmented image (not a pre-registered exclusion).
+
+    An image is flagged when SynthSeg's run broke rather than measured: any QC score below
+    `min_qc`, a total intracranial volume outside `tiv_band` times that of the `original`
+    image of the same subject, level and time point, or a hippocampus of zero volume. Atrophy
+    and enhancement change the hippocampus by a few percent and leave the intracranial volume
+    within a fraction of a percent, so none of these can be a real effect. A flagged image is
+    segmented again once (HYPOTHESES.md, Deviations, 2026-12-09)."""
+    from .layout import parse_name
+
+    rows = []
+    for p in sorted(Path(out_dir, "vol").glob("*.csv")):
+        if not _valid(p):
+            continue
+        v = read_volumes(p).iloc[0]
+        q = Path(out_dir, "qc", p.name)
+        qs = read_volumes(q).iloc[0].apply(pd.to_numeric, errors="coerce").dropna() if q.exists() else pd.Series(dtype=float)
+        rows.append({**parse_name(p.name[:-4]),
+                     "min_qc": float(qs.min()) if len(qs) else float("nan"),
+                     "worst_region": str(qs.idxmin()) if len(qs) else "",
+                     "tiv": float(v["tiv"]),
+                     "hippocampus_min": float(min(v[h] for h in HIPPOCAMPI))})
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return df
+    ref = df[df.condition == "original"].set_index(["subject", "level", "tp"]).tiv.rename("tiv_original")
+    df = df.join(ref, on=["subject", "level", "tp"])
+    df["tiv_ratio"] = df.tiv / df.tiv_original
+    reasons = []
+    for r in df.itertuples():
+        why = []
+        if not r.min_qc >= min_qc:
+            why.append(f"QC {r.min_qc:.3f} ({r.worst_region})")
+        if not tiv_band[0] <= r.tiv_ratio <= tiv_band[1]:
+            why.append(f"TIV ratio {r.tiv_ratio:.3f}")
+        if not r.hippocampus_min > 0:
+            why.append("hippocampus 0")
+        reasons.append("; ".join(why))
+    df["flag"] = reasons
+    return df
+
+
 def seconds_per_image(out_dir) -> float:
     df = read_log(out_dir)
     df = df[df.ok & (df.images > 0)]
@@ -193,6 +239,8 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true", help="count what is pending and estimate the time")
     ap.add_argument("--qc-report", action="store_true",
                     help="print the pre-registered QC check on original level-0 baselines and stop")
+    ap.add_argument("--screen", action="store_true",
+                    help="flag segmentations that failed as a process (QC, intracranial volume) and stop")
     ap.add_argument("--exe", default="mri_synthseg")
     ap.add_argument("--chunk", type=int, default=None, help="images per SynthSeg call (default: config)")
     ap.add_argument("--stall-minutes", type=float, default=15.0,
@@ -211,6 +259,17 @@ def main(argv=None):
         rep.to_csv(Path(a.out) / "qc_original.csv", index=False)
         print(rep.to_string(index=False))
         return int((rep.status == "FAIL").any())
+    if a.screen:
+        scr = technical_screen(a.out)
+        scr.to_csv(Path(a.out) / "screen.csv", index=False)
+        bad = scr[scr.flag != ""]
+        print(f"{len(scr)} segmentations screened (QC >= 0.5, TIV within 0.9-1.1 of original, "
+              f"hippocampi > 0): {len(bad)} flagged")
+        if len(bad):
+            print(bad[["name", "flag"]].to_string(index=False))
+        else:
+            print(f"lowest QC {scr.min_qc.min():.3f}; TIV ratio {scr.tiv_ratio.min():.4f}-{scr.tiv_ratio.max():.4f}")
+        return int(len(bad) > 0)
     found, missing = enumerate_images(a.pairs, subjects, cfg["levels_pct"], conds)
     done = done_names(a.out)
     todo = [(n, p) for n, p in found if n not in done]

@@ -228,6 +228,7 @@ scripts/e1_prepare.sh configs/e1_subjects.txt /data/IXI-T1 work/
 cmt-segment --only original        # then: cmt-segment --qc-report (pre-registered exclusions)
 cmt-segment --dry-run              # what is left, and how long it will take (~1 min per image on CPU)
 cmt-segment                        # every condition in configs/e1_atrophy.yaml, resumable
+cmt-segment --screen               # flag segmentations that failed as a process (see HYPOTHESES.md, Deviations)
 cmt-analyze                        # work/e1results/summary.md, hypotheses.json, kappa.csv
 # or one subject:
 cmt-make-pairs --image work/resampled/IXI002_1mm.nii.gz --seg work/synthseg/IXI002_seg.nii.gz \

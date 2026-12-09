@@ -213,6 +213,42 @@ weight the relative commutator on validation is 0.042 against dl's 0.139.
 
 ## Deviations
 
+- **2026-12-09, one segmentation repeated after the outcomes were seen.** The first
+  `cmt-analyze` run (20:40 KST) counted 158 observations for `dl:L3_pr40` instead of 160.
+  The cause was one image, `IXI063__a4__dl.L3_pr40__baseline`, for which SynthSeg returned
+  a broken result: every QC score below 0.14 (lowest 0.005, thalamus), an intracranial
+  volume 0.179 times that of the same subject's `original` image, and both hippocampi at
+  0 mm³. The input image was normal (its noise estimate equals that of its follow-up). The
+  output was written 2026-12-08 11:02 KST, while the machine was swapping heavily and
+  SynthSeg calls were stalling.
+
+  The pre-registration has no rule for a segmentation that fails as a process; its
+  exclusions concern subjects, judged on the level-0 `original` baseline. The rule below
+  was adopted after the fact and applied to all 1600 segmentations alike
+  (`cmt-segment --screen`):
+  - an image is flagged if any QC score is below 0.5, its intracranial volume lies outside
+    0.9–1.1 times that of the `original` image of the same subject, level and time point,
+    or a hippocampus has zero volume. A few percent of hippocampal atrophy, or any
+    enhancer, cannot produce any of these;
+  - a flagged image is segmented once more, and its broken output is kept in
+    `work/e1seg/failed/`.
+
+  Only this image was flagged. Across the other 1599, QC is at least 0.665 and the
+  intracranial ratio lies between 0.9955 and 1.0036. The repeat (20:51 KST) gave a lowest
+  QC of 0.691, an intracranial ratio of 0.9999 and hippocampi of 4704 and 4545 mm³; the
+  screen then flags nothing. No decision changed. H-B uses `accel:conv` baselines, not this
+  image, and is identical. The results from before the repeat are kept in
+  `work/e1results_before_reseg/`.
+
+  | | before (n = 158) | after (n = 160) |
+  |---|---|---|
+  | κ(dl:L3_pr40) | 0.496 [0.441, 0.550] | 0.500 [0.447, 0.555] |
+  | H-A | +0.010 [−0.054, +0.068] | +0.005 [−0.058, +0.064] |
+  | H-C | +0.034 [−0.047, +0.115] | +0.030 [−0.050, +0.109] |
+  | H-D | +0.020 [−0.033, +0.074] | +0.015 [−0.036, +0.070] |
+  | H-E | −0.040 [−0.174, +0.097] | −0.028 [−0.164, +0.107] |
+  | H-F (ρ) | +0.103 [−0.616, +0.821] | +0.103 [−0.667, +0.721] |
+
 - **2026-12-06, order of the exclusion checks.** Segmentation of `accel:conv` and
   `accel:L3_pr40` started at 01:34 KST, about three minutes before the visual check above
   was finished, instead of after it. No output of those conditions was read before the

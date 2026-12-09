@@ -325,3 +325,36 @@ def test_chunk_log_written_in_the_old_layout_is_read_and_migrated(tmp_path):
     df = pd.read_csv(out / "chunks.csv")
     assert list(df.columns) == segment.LOG_KEYS and list(df.chunk) == list(range(14))
     assert int(df.done.iloc[0]) == 40 and int(df.done.iloc[12]) == 10
+
+
+def _fs_csv(path, name, cols, values):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("," + ",".join(cols) + "\n" + name + "," + ",".join(f"{v:g}" for v in values) + "\n")
+
+
+def test_technical_screen_flags_only_a_broken_segmentation(tmp_path):
+    vcols = ["total intracranial", "left hippocampus", "right hippocampus", "csf"]
+    qcols = ["general white matter", "hippocampus+amygdala"]
+    good = {"original": (1668849.2, 4791.1, 4601.3), "dl.L3_pr40": (1669180.2, 4590.8, 4435.6)}
+    for tp in ("baseline", "followup"):
+        for tok, (tiv, lh, rh) in good.items():
+            n = f"IXI063__a4__{tok}__{tp}"
+            _fs_csv(tmp_path / "vol" / f"{n}.csv", n, vcols, [tiv, lh, rh, 230000])
+            _fs_csv(tmp_path / "qc" / f"{n}.csv", n, qcols, [0.79, 0.85])
+    bad = "IXI063__a4__dl.L3_pr40__baseline"          # the 2026-12-08 failure, as SynthSeg wrote it
+    _fs_csv(tmp_path / "vol" / f"{bad}.csv", bad, vcols, [298033.75, 0.0, 0.0, 141949.27])
+    _fs_csv(tmp_path / "qc" / f"{bad}.csv", bad, qcols, [0.0465, 0.0312])
+
+    scr = segment.technical_screen(tmp_path).set_index("name")
+    flagged = scr[scr.flag != ""]
+    assert list(flagged.index) == [bad]
+    assert "QC 0.031" in flagged.loc[bad, "flag"] and "TIV ratio 0.179" in flagged.loc[bad, "flag"]
+    assert "hippocampus 0" in flagged.loc[bad, "flag"]
+    assert scr.loc["IXI063__a4__dl.L3_pr40__followup", "tiv_ratio"] == pytest.approx(1669180.2 / 1668849.2)
+    (tmp_path / "s.txt").write_text("IXI063\n")
+    args = ["--screen", "--out", str(tmp_path), "--config", str(_config(tmp_path)), "--subjects", str(tmp_path / "s.txt")]
+    assert segment.main(args) == 1                       # a flagged image makes the command fail
+    assert (tmp_path / "screen.csv").exists()
+    for d in ("vol", "qc"):
+        (tmp_path / d / f"{bad}.csv").unlink()
+    assert segment.main(args) == 0

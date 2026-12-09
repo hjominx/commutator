@@ -211,6 +211,24 @@ was read. The larger weights pull the network towards the identity, which has a
 commutator of zero: change passes through, the image is barely enhanced. At the chosen
 weight the relative commutator on validation is 0.042 against dl's 0.139.
 
+## Exploratory analyses defined after the E1 outcomes
+
+Not part of the pre-registration. Each is written down here before its own result is seen.
+
+- **2026-12-09, mass balance on the noise-free pairs** (condition `original`, levels 1/2/4,
+  60 pairs). Where does SynthSeg put the injected hippocampal loss? Every label's measured
+  change is set against the ground truth of the injection (manifest: targets, compensation
+  and the ten largest collateral changes).
+- **2026-12-09, uniform scaling control** (`scripts/scale_control.py`). The 20 E1 images I0
+  are scaled about the brain centre, half-way in opposite directions, so that every
+  structure and the intracranial volume lose exactly 4 % (follow-up / baseline = 0.96), and
+  segmented with the E1 SynthSeg settings. Reading, fixed before the run: if the
+  hippocampal ratio (measured / injected log change) has a 95 % interval that contains 1
+  and excludes 0.5, SynthSeg follows a change that keeps every shape and the E1 floor
+  comes from the local, shape-changing form of the injection. If it contains 0.5 and
+  excludes 1, SynthSeg compresses small changes of any form. Anything else is reported as
+  it falls.
+
 ## Deviations
 
 - **2026-12-09, one segmentation repeated after the outcomes were seen.** The first

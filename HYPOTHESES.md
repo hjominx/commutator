@@ -213,7 +213,10 @@ weight the relative commutator on validation is 0.042 against dl's 0.139.
 
 ## Exploratory analyses defined after the E1 outcomes
 
-Not part of the pre-registration. Each is written down here before its own result is seen.
+Not part of the pre-registration. The scaling control and its reading were written here before
+it ran. The mass balance was recorded after its result, and the image check was added after
+its result as well. (Corrected 2026-12-09: the first version of this line said every entry
+came before its result, which held only for the scaling control.)
 
 - **2026-12-09, mass balance on the noise-free pairs** (condition `original`, levels 1/2/4,
   60 pairs). Where does SynthSeg put the injected hippocampal loss? Every label's measured
@@ -228,6 +231,18 @@ Not part of the pre-registration. Each is written down here before its own resul
   comes from the local, shape-changing form of the injection. If it contains 0.5 and
   excludes 1, SynthSeg compresses small changes of any form. Anything else is reported as
   it falls.
+
+  Results (2026-12-09, after the entries above; details in docs/E1_RESULTS.md):
+  - mass balance: SynthSeg reads −0.509 [−0.536, −0.478] of the injected hippocampal loss
+    and +0.451 [+0.353, +0.551] of the CSF gain (truth +0.930). The intracranial volume
+    falls by 0.250 of the loss although it is constant by construction.
+  - image check (`scripts/floor_analysis.py intensity`, not written down before its result): the summed
+    intensity of the 4 % pairs changes by 0.82–1.25 of what the ground truth predicts,
+    depending on which label intensities are used. Both readings are far from 0.5.
+  - scaling control, finished 22:13 KST: hippocampal ratio 0.912 [0.850, 0.971]. The
+    interval excludes both 0.5 and 1, so neither reading above applies. Reported as it
+    falls: most of the E1 floor goes with the local, shape-changing form of the change, and
+    a smaller part with small changes in general.
 
 ## Deviations
 

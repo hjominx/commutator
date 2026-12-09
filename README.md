@@ -231,6 +231,7 @@ cmt-segment                        # every condition in configs/e1_atrophy.yaml,
 cmt-segment --screen               # flag segmentations that failed as a process (see HYPOTHESES.md, Deviations)
 python scripts/scale_control.py run  # exploratory: does SynthSeg see a uniform 4 % shrink in full?
 python scripts/floor_analysis.py all  # exploratory: mass balance and image check (docs/E1_RESULTS.md)
+python scripts/reg_kappa.py run --conditions original dl:L3_pr40 accel:L3_pr40  # exploratory: kappa by registration
 cmt-analyze                        # work/e1results/summary.md, hypotheses.json, kappa.csv
 # or one subject:
 cmt-make-pairs --image work/resampled/IXI002_1mm.nii.gz --seg work/synthseg/IXI002_seg.nii.gz \

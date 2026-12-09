@@ -244,6 +244,21 @@ came before its result, which held only for the scaling control.)
     falls: most of the E1 floor goes with the local, shape-changing form of the change, and
     a smaller part with small changes in general.
 
+- **2026-12-10, registration-based kappa** (`scripts/reg_kappa.py`), written before the run.
+  The same pairs, measured by registering the follow-up to the baseline (SynthMorph, deformable
+  model only, default regularisation) and integrating the Jacobian determinant over the
+  baseline hippocampus: change = 100 ln(mean J), per side. Primary mask: SynthSeg's
+  segmentation of that condition's baseline. Secondary mask: the injection's label map. kappa,
+  MDC95 and paired contrasts use cmt-analyze's code. Conditions in this order: `original`,
+  `dl:L3_pr40`, `accel:L3_pr40`. Reading of kappa(original) with the primary mask: an interval
+  that contains 1 and excludes 0.5 places the E1 floor in measuring each time point alone;
+  one that contains 0.5 and excludes 1 means registration loses the same share; anything else
+  is reported as it falls. If the floor lifts, kappa(original) − kappa(dl:L3_pr40) and
+  kappa(accel:L3_pr40) − kappa(dl:L3_pr40) are reported as exploratory re-tests of H-A and of
+  the enhancer's effect, with H-A's decision rule and margin. The direction of SynthMorph's
+  warp (fixed point x to moving point x + u(x)) is assumed and checked on the first 4 % pair
+  before any kappa is read.
+
 ## Deviations
 
 - **2026-12-09, one segmentation repeated after the outcomes were seen.** The first

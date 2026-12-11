@@ -81,8 +81,10 @@ def _mask(seg_path, label) -> nib.Nifti1Image:
     return nib.Nifti1Image((np.rint(np.asanyarray(s.dataobj)) == label).astype(np.uint8), s.affine)
 
 
-def register(exe, warp, moving, fixed, syntax, log) -> tuple[int, str]:
+def register(exe, warp, moving, fixed, syntax, log, reg: float | None = None) -> tuple[int, str]:
     cmd = SYNTAXES[syntax](exe, warp, moving, fixed)
+    if reg is not None:                          # SynthMorph's -r lambda (default 0.5)
+        cmd[-4:-4] = ["-r", f"{reg:g}"]          # before "-t warp moving fixed"
     with open(log, "w") as f:
         r = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT)
     return r.returncode, " ".join(cmd)
@@ -97,8 +99,8 @@ def done(table: Path) -> set[tuple]:
 
 def run(a) -> int:
     cfg = yaml.safe_load(Path(a.config).read_text())
-    subjects = read_subjects(a.subjects)
-    levels = [float(l) for l in cfg["levels_pct"]]
+    subjects = [s for s in read_subjects(a.subjects) if not a.only or s in a.only]
+    levels = [float(l) for l in cfg["levels_pct"] if a.levels is None or float(l) in a.levels]
     out = Path(a.out)
     (out / "warps").mkdir(parents=True, exist_ok=True)
     if shutil.which(a.exe) is None:
@@ -132,7 +134,7 @@ def run(a) -> int:
         t0 = time.perf_counter()
         tried = [syntax] if syntax else list(SYNTAXES)
         for syn in tried:
-            rc, cmd = register(a.exe, warp, moving, fixed, syn, log)
+            rc, cmd = register(a.exe, warp, moving, fixed, syn, log, a.reg)
             if rc == 0 and warp.exists():
                 syntax = syn
                 break
@@ -193,7 +195,8 @@ def analyse(a) -> int:
     nb, seed = int(ev["bootstrap"]["n"]), int(ev["bootstrap"]["seed"])
     tabs = {"SynthSeg baseline mask": kappa_table(df, annual, nb, seed),
             "injection label mask": kappa_table(df.assign(measured=df.measured_gt_mask), annual, nb, seed)}
-    lines = [f"Registration-based kappa (SynthMorph deform, follow-up -> baseline), direction '{a.direction}'",
+    lines = [f"Registration-based kappa (SynthMorph deform{'' if a.reg is None else f', -r {a.reg:g}'}, "
+             f"follow-up -> baseline), direction '{a.direction}'",
              f"{df.subject.nunique()} subjects, {len(df)} observations", ""]
     for title, t in tabs.items():
         t.to_csv(out / f"kappa_{'seg' if 'SynthSeg' in title else 'gt'}.csv", index=False)
@@ -219,9 +222,41 @@ def analyse(a) -> int:
     return 0
 
 
+def compare(a) -> int:
+    """kappa per run directory on the pairs they all share, and paired differences from the first."""
+    from commutator.metrics.kappa import compare_kappa, fit_kappa
+
+    ev = yaml.safe_load(Path(a.config).read_text())["evaluation"]
+    nb, seed = int(ev["bootstrap"]["n"]), int(ev["bootstrap"]["seed"])
+    subjects = read_subjects(a.subjects)
+    frames = {}
+    for d in a.dirs:
+        f = changes(Path(d) / "jacobian.csv", a.pairs, subjects, a.direction)
+        frames[d] = f[f.condition.isin(a.conditions)]
+    key = ["condition", "subject", "level", "structure"]
+    common = set.intersection(*[set(map(tuple, f[key].itertuples(index=False))) for f in frames.values()])
+    lines = [f"{len(common)} observations shared by {len(frames)} runs "
+             f"({len({k[1] for k in common})} subjects, levels {sorted({k[2] for k in common})})"]
+    tagged = []
+    for d, f in frames.items():
+        f = f[[tuple(r) in common for r in f[key].itertuples(index=False)]]
+        k = fit_kappa(f.injected, f.measured, f.subject, n_boot=nb, seed=seed)
+        lines.append(f"  {d:28s} kappa {k.kappa:.3f} [{k.kappa_ci[0]:.3f}, {k.kappa_ci[1]:.3f}]")
+        tagged.append(f.assign(condition=d))
+    both = pd.concat(tagged, ignore_index=True)
+    for d in a.dirs[1:]:
+        r = compare_kappa(both, d, a.dirs[0], n_boot=nb, seed=seed)
+        lines.append(f"  kappa({d}) - kappa({a.dirs[0]}): {r['delta_kappa']:+.3f} [{r['ci'][0]:+.3f}, {r['ci'][1]:+.3f}]")
+    text = "\n".join(lines)
+    print(text)
+    Path(a.dirs[-1], "compare.txt").write_text(text + "\n")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("step", choices=["run", "analyse"])
+    ap.add_argument("step", choices=["run", "analyse", "compare"])
+    ap.add_argument("dirs", nargs="*", help="compare: run directories, the first is the reference")
     ap.add_argument("--conditions", nargs="+", default=["original"])
     ap.add_argument("--subjects", default="configs/e1_subjects.txt")
     ap.add_argument("--config", default="configs/e1_atrophy.yaml")
@@ -231,8 +266,11 @@ def main(argv=None) -> int:
     ap.add_argument("--exe", default="mri_synthmorph")
     ap.add_argument("--syntax", choices=list(SYNTAXES), default=None, help="default: try each, keep the first that works")
     ap.add_argument("--direction", choices=["pull", "push"], default="pull")
+    ap.add_argument("--reg", type=float, default=None, help="SynthMorph -r lambda (its default: 0.5)")
+    ap.add_argument("--only", nargs="*", default=None, help="subjects to register (default: all)")
+    ap.add_argument("--levels", nargs="*", type=float, default=None, help="levels to register (default: all)")
     a = ap.parse_args(argv)
-    return run(a) if a.step == "run" else analyse(a)
+    return {"run": run, "analyse": analyse, "compare": compare}[a.step](a)
 
 
 if __name__ == "__main__":

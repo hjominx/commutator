@@ -259,6 +259,28 @@ came before its result, which held only for the scaling control.)
   warp (fixed point x to moving point x + u(x)) is assumed and checked on the first 4 % pair
   before any kappa is read.
 
+  Results (2026-12-11, 240 pairs; SynthMorph's `register` syntax worked; the first 4 % pair
+  gave a negative change, so the assumed warp direction holds):
+  - kappa(original) 0.537 [0.515, 0.560] with SynthSeg's mask, 0.540 [0.518, 0.563] with the
+    injection's labels. The interval excludes both 0.5 and 1, so neither reading applies.
+    Reported as it falls: registration loses about 46 % of the injected change, where
+    SynthSeg per time point lost about 50 %. The floor is not specific to measuring each time
+    point alone.
+  - The floor did not lift. The contrasts are still reported, labelled exploratory:
+    kappa(original) − kappa(dl:L3_pr40) = +0.002 [−0.050, +0.056], no detectable
+    difference, not equivalent within ±0.05. kappa(accel:L3_pr40) − kappa(dl:L3_pr40) =
+    +0.005 [−0.021, +0.031], no detectable difference, equivalent within ±0.05.
+- **2026-12-11, regularisation sensitivity** (`scripts/reg_kappa.py --reg`), decided after
+  the results above and written before its own run. SynthMorph's default lambda is 0.5;
+  smoother warps can spread the hippocampal shrinkage over the neighbouring CSF expansion and
+  cancel part of both. Condition `original`, the first eight subjects of
+  configs/e1_subjects.txt (IXI062, IXI276, IXI292, IXI617, IXI104, IXI596, IXI063, IXI148),
+  levels 0 and 4 %, lambda 0.25 and 0.1. Each is compared with lambda 0.5 on the same
+  observations (`reg_kappa.py compare`). Reading: if kappa(0.1) − kappa(0.5) exceeds 0.1
+  with an interval that excludes 0, regularisation accounts for a material part of the
+  registration floor. If the interval contains 0, it does not. Anything else is reported as
+  it falls.
+
 ## Deviations
 
 - **2026-12-09, one segmentation repeated after the outcomes were seen.** The first

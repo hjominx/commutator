@@ -102,3 +102,23 @@ def test_falls_back_to_the_flat_syntax(tmp_path, monkeypatch):
     exe = _setup(tmp_path, reject_register=True)
     assert rk.main(["run", "--exe", exe]) == 0
     assert set(pd.read_csv(tmp_path / "work/reg/jacobian.csv").syntax) == {"flat"}
+
+
+def test_regularisation_reaches_synthmorph_and_compare_pairs_runs(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    exe = _setup(tmp_path)
+    log = tmp_path / "echo.log"
+    echo = tmp_path / "echo"
+    echo.write_text(f"#!{sys.executable}\nimport sys; open({str(log)!r}, 'w').write(' '.join(sys.argv[1:]))\n")
+    echo.chmod(echo.stat().st_mode | stat.S_IEXEC)
+    rk.register(str(echo), "w.nii.gz", "mov.nii.gz", "fix.nii.gz", "register", tmp_path / "x.log", 0.25)
+    assert log.read_text() == "register -m deform -r 0.25 -t w.nii.gz mov.nii.gz fix.nii.gz"
+    assert rk.main(["run", "--exe", exe]) == 0
+    assert rk.main(["run", "--exe", exe, "--reg", "0.25", "--only", "IXI001", "IXI063",
+                    "--levels", "0", "4", "--out", "work/reg_r0.25"]) == 0
+    j = pd.read_csv(tmp_path / "work/reg_r0.25/jacobian.csv")
+    assert sorted(set(j.subject)) == ["IXI001", "IXI063"] and sorted(set(j.level)) == [0.0, 4.0]
+    assert rk.main(["compare", "work/reg", "work/reg_r0.25"]) == 0
+    text = (tmp_path / "work/reg_r0.25/compare.txt").read_text()
+    assert "8 observations shared by 2 runs (2 subjects, levels [0.0, 4.0])" in text
+    assert "+0.000" in text

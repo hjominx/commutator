@@ -3,9 +3,9 @@
 Completed 2026-12-09. The analysis follows HYPOTHESES.md as frozen at tag `prereg`. One
 segmentation was repeated after the outcomes were seen; HYPOTHESES.md, *Deviations*, records
 it with the results before and after, and no decision changed. Section 2 is exploratory and
-was defined after the E1 outcomes. Of its analyses, only the scaling control (2.3) and its
-reading were written in HYPOTHESES.md before it ran; the other two were recorded after their
-results.
+was defined after the E1 outcomes. The scaling control (2.3) and the registration analysis
+(2.4) were written in HYPOTHESES.md, with their readings, before they ran. The mass balance and
+the image check were recorded after their results.
 
 20 subjects. Levels 0 (sham), 1, 2 and 4 % per hippocampus, both sides. 160 observations per
 condition. Intervals are 95 % subject-cluster bootstraps (4000 resamples).
@@ -130,29 +130,53 @@ the result is reported as it falls:
 - about 9 points of the 50-point shortfall come from small changes being compressed in general;
 - about 41 points come from the change being local and shape-altering.
 
-### 2.4 Reading
+### 2.4 Registration instead of segmentation (`scripts/reg_kappa.py`)
 
-The E1 floor is a property of segmenting local, shape-changing atrophy with SynthSeg. It is
-not a lack of information in the image, and it is not an inability to follow sub-millimetre
-boundary motion as such. Why SynthSeg compresses local change was not tested. One plausible
-reason is that a network trained to segment single images has nothing that keeps a local
-change of a few percent in proportion. The mass balance shows that it does not conserve volume
-either.
+Each follow-up was registered to its baseline with SynthMorph's deformable model at its
+default regularisation (lambda 0.5). The Jacobian determinant was then integrated over the
+baseline hippocampus. 240 pairs, 160 observations per condition.
+
+| condition | κ, SynthSeg mask | κ, injection mask | MDC95 (log %) | E1 κ (SynthSeg per time point) |
+|---|---|---|---|---|
+| original | 0.537 [0.515, 0.560] | 0.540 [0.518, 0.563] | 0.000 | 0.505 |
+| dl:L3_pr40 | 0.535 [0.483, 0.587] | 0.537 [0.485, 0.589] | 1.127 | 0.500 |
+| accel:L3_pr40 | 0.540 [0.481, 0.600] | 0.543 [0.484, 0.604] | 1.407 | 0.510 |
+
+- κ(original) − κ(dl:L3) = +0.002 [−0.050, +0.056]: no detectable difference, not
+  equivalent within ±0.05. This matches H-A in E1.
+- κ(accel:L3) − κ(dl:L3) = +0.005 [−0.021, +0.031]: no detectable difference, equivalent
+  within ±0.05.
+
+Registration loses about 46 % of the injected change, against about 50 % for SynthSeg per time
+point. The choice of mask makes almost no difference, so the loss arises in the registration
+itself. The κ interval excludes both 0.5 and 1, so neither reading fixed in advance applies.
+A method that compares the two time points directly does not escape the floor.
+
+### 2.5 Reading
+
+The E1 floor comes from measuring local, shape-changing atrophy. The image carries the change
+(2.2), and SynthSeg follows the same sub-millimetre boundary shift when the whole head shrinks
+with it (2.3). The floor is therefore not a lack of information in the image, and not an
+inability to follow small boundary motion as such. The mass balance shows that SynthSeg does
+not conserve volume either.
 
 This qualifies the results of section 1:
 
-- **Comparisons remain valid.** Every condition passes through the same segmenter, so the
+- **Comparisons remain valid.** Every condition passes through the same measurement, so the
   differences in κ compare like with like. Suppose dl erased 20 % of the change that SynthSeg
   can read. κ(dl:L3) would then fall from about 0.50 to about 0.40. A difference of 0.10 lies
   outside the H-A interval, whose upper bound is +0.064.
-- **Absolute sensitivity is capped.** Only the half of a local change that SynthSeg passes
-  through can show an enhancer's effect. Any effect confined to the other half is invisible to
-  this measurement chain.
+- **Absolute sensitivity is capped.** Only the half of a local change that the measurement
+  passes through can show an enhancer's effect. Any effect confined to the other half is
+  invisible to both measurement chains tested here.
 
-The natural next test is a measurement that compares the two time points directly instead of
-segmenting each one alone, such as Jacobian integration after registration of follow-up to
-baseline. It would show whether the floor belongs to cross-sectional segmentation or to the
-images.
+Registration (2.4) gives almost the same κ, so the floor is not a property of segmenting each
+time point alone. Both methods lose about half of a change that is local and sits next to the
+CSF that takes up the lost volume. SynthSeg reads a uniform change nearly in full; registration
+was not run on the scaled pairs. Why local change is compressed was not tested. One candidate
+is spatial smoothing, which lets the hippocampal shrinkage and the neighbouring CSF
+expansion cancel. SynthMorph's warp smoothness can be set, and a regularisation sensitivity
+tests this candidate (HYPOTHESES.md, exploratory analyses).
 
 ## 3. Limits
 
@@ -172,4 +196,5 @@ cmt-segment --screen
 cmt-analyze
 python scripts/floor_analysis.py all
 python scripts/scale_control.py run
+python scripts/reg_kappa.py run --conditions original dl:L3_pr40 accel:L3_pr40
 ```

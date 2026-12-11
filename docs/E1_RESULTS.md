@@ -240,6 +240,20 @@ not lift it to 1. Why SynthSeg compresses local change was not tested.
 
 ## 3. Limits
 
+- **The injection under-delivers tissue loss.** The injection warps intensities. The CSF that
+  takes up the lost volume lies mostly in partial-volume voxels, on average 42 % tissue
+  within 6 mm of the hippocampi. Expanding them adds tissue signal, which real ex vacuo
+  enlargement does not. In pure-tissue units (ventricle CSF 0, grey matter 1), the noise-free
+  4 % pairs lose 0.718 [0.652, 0.800] of the tissue that the label ground truth claims. A
+  measurement that reads tissue content faithfully would therefore show κ near 0.7, not 1.
+  Part of the floor in section 2 belongs to the injection model, not to the measurement.
+  This affects:
+  - the mass balance: SynthSeg's half of the CSF gain is close to what the image carries;
+  - the image check: its bracket holds for label-mean intensities only;
+  - the contrast with the scaling control: uniform scaling has no such dilution.
+  The comparisons between conditions in section 1 are unaffected, because every condition
+  starts from the same injected pairs. A tissue-conserving injection is the next step.
+
 - The ground truth for neighbouring labels in 2.1 comes from the ten largest collateral changes
   in each manifest, plus every compensation label. The labels left out are small and cannot
   change the reading.

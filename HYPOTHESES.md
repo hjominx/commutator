@@ -317,6 +317,34 @@ came before its result, which held only for the scaling control.)
   Population calibration lowers the error in most conditions, most with registration
   (dl:L3_pr40 1.309 to 0.873).
 
+- **2026-12-11, boundary shift integral** (`scripts/bsi.py`), written before it ran. Change
+  is measured from the intensity difference of the aligned pair. Each image is normalised by
+  two points from its own SynthSeg segmentation (pure CSF 0, grey matter 1). The integral is
+  taken within R mm of the baseline hippocampus, less its core deeper than 2 mm, and the
+  change is 100 ln(1 − BSI / V_baseline). R = 6 mm is primary and 3 mm secondary. Every E1
+  condition and the four mixed ones are measured. Reading of kappa(original) at 6 mm: an
+  interval that contains 1 and lies above 0.537 (registration) means BSI escapes the floor,
+  and then its contrasts are the main exploratory re-tests of H-A, H-C and H-D, with H-A's
+  rule and margin. An interval that contains 0.537 or lies below it means BSI shares the
+  floor. Anything else is reported as it falls. Limitation fixed in advance: the injection
+  sends all the lost volume into CSF within 6 mm, which is exactly what BSI counts, so the
+  design favours BSI. In real brains the neighbouring cortex also shrinks, and an integral
+  over a region does not tell structures apart. Before the full run, two pairs (IXI063 and
+  IXI148, `original`, 4 %) are run once to check that the code works on real images.
+
+  Correction before the full run (2026-12-11 15:00 KST). The smoke test read 0.3–0.5 of the
+  injected change. That led to a check of the injection itself (`tissue_content_check`,
+  noise-free 4 % pairs): measured in pure-tissue units (ventricle CSF 0, grey matter 1), the
+  image loses 0.718 [0.652, 0.800] of the tissue that the label ground truth says it loses.
+  The reason is that the injection warps intensities. The CSF that takes up the lost volume
+  sits in voxels that are on average 42 % tissue (partial volume), and expanding them adds
+  tissue signal. Real ex vacuo enlargement fills the space with pure CSF. The limitation
+  written above therefore points the wrong way: this injection disfavours BSI and any
+  measure of tissue content, rather than favouring it. The BSI run is postponed until the
+  injection conserves tissue in the expanding CSF. This also qualifies the reading of the
+  mass balance (SynthSeg's half of the CSF gain is close to what the image carries as CSF)
+  and of the image check (it holds for label-mean intensities, not pure-tissue ones).
+
 ## Deviations
 
 - **2026-12-09, one segmentation repeated after the outcomes were seen.** The first

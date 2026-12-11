@@ -233,6 +233,9 @@ python scripts/scale_control.py run  # exploratory: does SynthSeg see a uniform 
 python scripts/floor_analysis.py all  # exploratory: mass balance and image check (docs/E1_RESULTS.md)
 python scripts/reg_kappa.py run --conditions original dl:L3_pr40 accel:L3_pr40  # exploratory: kappa by registration
 python scripts/reg_kappa.py compare work/reg work/reg_r0.1  # same pairs, another SynthMorph regularisation
+scripts/e1b_prepare.sh                # E1b: same subjects, tissue-conserving injection (work/pairs_tc)
+python scripts/floor_analysis.py fill --pairs work/pairs_tc  # E1b acceptance: R near 1
+python scripts/compare_injections.py  # kappa(original), E1 against E1b
 cmt-analyze                        # work/e1results/summary.md, hypotheses.json, kappa.csv
 # or one subject:
 cmt-make-pairs --image work/resampled/IXI002_1mm.nii.gz --seg work/synthseg/IXI002_seg.nii.gz \

@@ -345,6 +345,32 @@ came before its result, which held only for the scaling control.)
   mass balance (SynthSeg's half of the CSF gain is close to what the image carries as CSF)
   and of the image check (it holds for label-mean intensities, not pure-tissue ones).
 
+- **2026-12-11, E1b: tissue-conserving injection** (`InjectionConfig.compensation_fill:
+  conserve`, `scripts/e1b_prepare.sh`), written before any E1b pair was made. Same subjects,
+  levels and settings as E1. The only change: everywhere in the ROI except the warped target
+  labels, the tissue fraction moves as a density, I' = c + (I − c) J, with c the pure-CSF
+  intensity (eroded lateral ventricles) and J the Jacobian of the sampling map. Only the
+  hippocampi then lose tissue, and the volume the CSF gains is pure CSF, as in ex vacuo
+  enlargement. (Amended the same afternoon, before any E1b pair existed: the first draft
+  applied this only in voxels labelled CSF. Phantoms with 2-, 3- and 6-voxel CSF sheets gave
+  R 0.84, 0.98 and 1.11 that way, because the smoothed source spills about 1 mm past the CSF
+  labels. Applied outside the targets, they gave 1.06, 1.05 and 1.04, against 0.65, 0.83 and
+  1.03 for E1's fill.)
+  - Acceptance, checked before any E1b segmentation is read:
+    R = sum over the ROI of (follow-up − baseline) / ((mean I0 over the hippocampal labels −
+    c) × label ground-truth change), at 4 %. R = 1 when all the lost volume becomes pure CSF
+    and every other label keeps its volume. E1b passes if the mean R over the 20 subjects
+    lies within [0.9, 1.1]. R for E1 is reported beside it.
+  - Reading: κ(original) with SynthSeg on E1b is compared with E1, paired by subject. If
+    κ(E1b) − κ(E1) exceeds 0.1 with an interval that excludes 0, a material part of the E1
+    floor came from the injection. If the interval contains 0, the floor is the
+    measurement's. Anything else is reported as it falls. BSI then runs on E1b with the
+    reading written for it above; its 6 mm κ interval containing 1 means BSI reads the
+    change in full.
+  - Before the batch, two subjects (IXI063, IXI148) are injected in the cloud to check the
+    implementation; their R values are seen before the acceptance run.
+    Seen (first-draft fill, CSF labels only): E1 R 0.648 and 0.654, E1b R 1.011 and 1.026.
+
 ## Deviations
 
 - **2026-12-09, one segmentation repeated after the outcomes were seen.** The first

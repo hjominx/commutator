@@ -144,6 +144,7 @@ def make_pairs_main(argv=None):
     p.add_argument("--levels", type=float, nargs="+", default=[0, 1, 2, 4], help="atrophy in percent")
     p.add_argument("--hemi", choices=["left", "right", "both"], default="both")
     p.add_argument("--mode", choices=["halfway", "forward"], default=None, help="overrides config")
+    p.add_argument("--compensation-fill", choices=["advect", "conserve"], default=None, help="overrides config")
     p.add_argument("--config", default=None, help="YAML with an 'injection:' section")
     p.add_argument("--out", required=True)
     p.add_argument("--no-sham-zero", action="store_true", help="0%% level = untouched image")
@@ -153,7 +154,9 @@ def make_pairs_main(argv=None):
     cfg = load_config(args.config)
     if args.mode:
         cfg.mode = args.mode
-        cfg.__post_init__()
+    if args.compensation_fill:
+        cfg.compensation_fill = args.compensation_fill
+    cfg.__post_init__()
     hemis = ["left", "right"] if args.hemi == "both" else [args.hemi]
     prov = _provenance(args, args.image, args.seg)
     summary = make_pairs(args.image, args.seg, args.subject, args.levels, hemis, args.out, cfg,

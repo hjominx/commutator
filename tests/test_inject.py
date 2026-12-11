@@ -239,3 +239,51 @@ def test_grid_mismatch_raises(phantom):
 def test_bad_mode_raises():
     with pytest.raises(ValueError):
         InjectionConfig(mode="sideways")
+
+
+# ---------------------------------------------------------------- 6. compensation fill (E1b)
+
+def _pv_sheet_phantom(thickness):
+    """Hippocampus beside a thin CSF sheet: the sheet is mostly partial-volume voxels."""
+    from scipy import ndimage as ndi
+    shape = (72, 72, 64)
+    z, y, x = np.indices(shape, dtype=float)
+    seg = np.full(shape, 3, np.int32)
+    seg[(((z - 36) / 6) ** 2 + ((y - 36) / 16) ** 2 + ((x - 32) / 7) ** 2) <= 1] = L.LEFT_HIPPOCAMPUS
+    seg[(z >= 42) & (z < 42 + thickness) & (np.abs(y - 36) < 20) & (np.abs(x - 32) < 12)] = L.CSF
+    seg[(z >= 4) & (z < 16) & (y >= 4) & (y < 16) & (x >= 4) & (x < 16)] = L.LEFT_LAT_VENT
+    img = np.select([seg == L.LEFT_HIPPOCAMPUS, np.isin(seg, (L.CSF, L.LEFT_LAT_VENT))], [0.74, 0.10], 0.70)
+    return ndi.gaussian_filter(img, 0.8).astype(np.float32), seg
+
+
+def _budget(res, img, seg, c):
+    """R = 1 when the lost volume becomes pure CSF and every other label keeps its tissue."""
+    roi = res.roi
+    gt = sum(t["gt_volume_followup_mm3"] - t["gt_volume_baseline_mm3"] for t in res.report["targets"])
+    ih = float(img[roi][seg[roi] == L.LEFT_HIPPOCAMPUS].mean())
+    return float(res.followup[roi].astype(float).sum() - res.baseline[roi].astype(float).sum()) / ((ih - c) * gt)
+
+
+@pytest.mark.parametrize("thickness", [2, 6])
+def test_conserve_fill_delivers_the_labelled_tissue_loss(thickness):
+    from commutator.atrophy.inject import _pure_csf_intensity
+    img, seg = _pv_sheet_phantom(thickness)
+    t = [TargetSpec("left_hippocampus", (L.LEFT_HIPPOCAMPUS,), 4.0, (L.LEFT_LAT_VENT, L.CSF))]
+    kw = dict(compose_order=1, protected_labels=(), max_shell_mm=8)
+    adv = inject_atrophy(img, seg, np.ones(3), t, InjectionConfig(**kw))
+    con = inject_atrophy(img, seg, np.ones(3), t, InjectionConfig(compensation_fill="conserve", **kw))
+    c = _pure_csf_intensity(img.astype(float), seg, (L.LEFT_LAT_VENT, L.CSF))
+    assert con.report["fill_reference_intensity"] == pytest.approx(c)
+    r_adv, r_con = _budget(adv, img, seg, c), _budget(con, img, seg, c)
+    assert abs(r_con - 1) < 0.08                      # the fill does what it claims, whatever the sheet
+    if thickness == 2:
+        assert r_adv < 0.75                           # E1's fill under-delivers beside thin CSF
+    # the label ground truth and the target's own intensities do not change
+    assert con.report["targets"][0]["gt_change_pct"] == pytest.approx(adv.report["targets"][0]["gt_change_pct"])
+    core = seg == L.LEFT_HIPPOCAMPUS
+    assert np.allclose(con.followup[core], adv.followup[core]) and np.allclose(con.baseline[core], adv.baseline[core])
+
+
+def test_bad_fill_raises():
+    with pytest.raises(ValueError):
+        InjectionConfig(compensation_fill="pure")

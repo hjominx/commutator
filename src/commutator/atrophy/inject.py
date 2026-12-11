@@ -80,10 +80,18 @@ class InjectionConfig:
     max_gt_uncertainty: float = 0.01 # warn if the two gt measurements differ by >1 % of the change
     max_collateral_pct: float = 0.5  # warn if any non-compensation structure changes more than this
     clip_negative: bool = True       # spline overshoot -> clip at 0 if input is non-negative
+    # How the CSF that takes up the lost volume is filled. "advect" (E1): the warp carries
+    # intensities, so expanding a partial-volume CSF voxel also expands the tissue in it.
+    # "conserve" (E1b): only the targets lose tissue; elsewhere tissue is conserved, as in ex
+    # vacuo enlargement, so the volume the CSF gains is pure CSF: I' = c + (I - c) * J, with c the
+    # pure-CSF intensity and J the Jacobian of the sampling map (tissue moves as a density).
+    compensation_fill: str = "advect"
 
     def __post_init__(self):
         if self.mode not in ("halfway", "forward"):
             raise ValueError(f"mode must be 'halfway' or 'forward', got {self.mode!r}")
+        if self.compensation_fill not in ("advect", "conserve"):
+            raise ValueError(f"compensation_fill must be 'advect' or 'conserve', got {self.compensation_fill!r}")
 
 
 @dataclass
@@ -191,6 +199,21 @@ def _warp_padded(full: np.ndarray, roi, u_roi: np.ndarray, order: int, pad: int 
 # ---------------------------------------------------------------------------
 # main entry point
 # ---------------------------------------------------------------------------
+
+CSF_LIKE_LABELS = (4, 5, 14, 15, 24, 43, 44)
+
+
+def _pure_csf_intensity(image: np.ndarray, seg: np.ndarray, fill_labels) -> float:
+    """Median intensity of CSF away from tissue: eroded lateral ventricles if there are enough of
+    them, else the eroded fill labels, else the fill labels as they are."""
+    for labs, erode in (((4, 43), True), (tuple(fill_labels), True), (tuple(fill_labels), False)):
+        m = np.isin(seg, labs)
+        if erode:
+            m = ndi.binary_erosion(m)
+        if m.sum() >= 50:
+            return float(np.median(image[m]))
+    raise ValueError("no CSF voxels to take the pure-CSF intensity from")
+
 
 def inject_atrophy(image: np.ndarray, seg: np.ndarray, spacing, targets: Sequence[TargetSpec],
                    cfg: InjectionConfig | None = None) -> InjectionResult:
@@ -338,14 +361,29 @@ def inject_atrophy(image: np.ndarray, seg: np.ndarray, spacing, targets: Sequenc
     if cfg.mode == "halfway":
         baseline[roi] = _warp_padded(img64, roi, u_bl_sample, cfg.image_order)
     followup[roi] = _warp_padded(img64, roi, u_fu_sample, cfg.image_order)
-    if cfg.clip_negative and float(image.min()) >= 0.0:
-        np.maximum(baseline, 0.0, out=baseline)
-        np.maximum(followup, 0.0, out=followup)
 
     seg_bl = seg.copy()
     seg_fu = seg.copy()
     seg_bl[roi] = np.rint(F.warp(seg_r.astype(np.float64), u_bl_sample, order=0)).astype(seg.dtype)
     seg_fu[roi] = np.rint(F.warp(seg_r.astype(np.float64), u_fu_sample, order=0)).astype(seg.dtype)
+
+    fill_ref = None
+    if cfg.compensation_fill == "conserve":
+        # Only the targets lose tissue. Everywhere else in the ROI the tissue fraction moves as a
+        # density, so wherever the warp expands (the CSF source, including the 1 mm by which the
+        # smoothed source spills past the CSF labels) the gained volume is pure CSF.
+        fill_labels = sorted({l for t in targets for l in (t.compensation_labels or ())} or CSF_LIKE_LABELS)
+        fill_ref = _pure_csf_intensity(img64, seg, fill_labels)
+        target_labels = sorted({l for t in targets for l in t.labels})
+        for out_img, out_seg, u in ((baseline, seg_bl, u_bl_sample), (followup, seg_fu, u_fu_sample)):
+            jac = F.jacobian_determinant(u)
+            view = out_img[roi]
+            m = ~np.isin(out_seg[roi], target_labels)
+            view[m] = (fill_ref + (view[m].astype(np.float64) - fill_ref) * jac[m]).astype(view.dtype)
+
+    if cfg.clip_negative and float(image.min()) >= 0.0:
+        np.maximum(baseline, 0.0, out=baseline)
+        np.maximum(followup, 0.0, out=followup)
 
     # ---- report ----
     j_fu = heavy["j_fu"]
@@ -443,6 +481,7 @@ def inject_atrophy(image: np.ndarray, seg: np.ndarray, spacing, targets: Sequenc
 
     report = {
         "config": asdict(cfg),
+        "fill_reference_intensity": fill_ref,
         "spacing_mm": spacing.tolist(),
         "roi": [[s.start, s.stop] for s in roi],
         "targets": targets_rep,

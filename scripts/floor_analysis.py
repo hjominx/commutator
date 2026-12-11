@@ -14,8 +14,14 @@ intensity     Does the image itself carry the change? The summed intensity of a 
               over the injection ROI, and over the voxels within 6 mm of a hippocampus, where
               the compensation happens. Level 4 %.
 
+fill          The injection's intensity budget (HYPOTHESES.md, E1b): R = sum over the ROI of
+              (follow-up - baseline) / ((mean I0 over the hippocampal labels - pure CSF) x label
+              ground-truth change). R = 1 when the lost volume becomes pure CSF and every other
+              label keeps its volume. Needs the 1 mm originals and their SynthSeg labels.
+
     python scripts/floor_analysis.py mass-balance
     python scripts/floor_analysis.py intensity
+    python scripts/floor_analysis.py fill --pairs work/pairs_tc
     python scripts/floor_analysis.py all
 
 Outputs under work/e1results/floor/. The uniform-scaling control is scripts/scale_control.py.
@@ -143,15 +149,42 @@ def intensity(subjects, level, pairs: Path, near_mm: float = 6.0) -> tuple[pd.Da
     return per, pd.DataFrame(out)
 
 
+def fill_ratio(subjects, level, pairs: Path, resampled: Path, synthseg: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    import nibabel as nib
+    from commutator.atrophy.inject import _pure_csf_intensity
+
+    rows = []
+    for s in subjects:
+        d = pairs / s / f"a{level:g}"
+        man = json.loads((d / "manifest.json").read_text())
+        (z0, z1), (y0, y1), (x0, x1) = man["report"]["roi"]
+        roi = (slice(z0, z1), slice(y0, y1), slice(x0, x1))
+        load = lambda f: np.asanyarray(nib.load(str(f)).dataobj)
+        i0 = load(resampled / f"{s}_1mm.nii.gz").astype(np.float64)
+        seg = np.rint(load(synthseg / f"{s}_seg.nii.gz")).astype(np.int32)
+        bl, fu = load(d / "baseline.nii.gz").astype(np.float64), load(d / "followup.nii.gz").astype(np.float64)
+        c = _pure_csf_intensity(i0, seg, (4, 5, 24, 43, 44))
+        ih = float(i0[roi][np.isin(seg[roi], HIPPO)].mean())
+        gt = sum(ground_truth(man)[h] for h in HIPPO)
+        rows.append({"subject": s, "R": float((fu[roi] - bl[roi]).sum()) / ((ih - c) * gt),
+                     "fill": man["report"]["config"].get("compensation_fill", "advect")})
+    per = pd.DataFrame(rows)
+    m, lo, hi = mean_ci(per.R)
+    return per, pd.DataFrame([{"mean_R": m, "lo": lo, "hi": hi, "n": len(per), "fill": ",".join(sorted(set(per.fill))),
+                               "accepted": bool(0.9 <= m <= 1.1)}])
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("step", choices=["mass-balance", "intensity", "all"])
+    ap.add_argument("step", choices=["mass-balance", "intensity", "fill", "all"])
     ap.add_argument("--subjects", default="configs/e1_subjects.txt")
     ap.add_argument("--config", default="configs/e1_atrophy.yaml")
     ap.add_argument("--vol", default="work/e1seg/vol")
     ap.add_argument("--pairs", default="work/pairs")
     ap.add_argument("--out", default="work/e1results/floor")
     ap.add_argument("--intensity-level", type=float, default=4.0)
+    ap.add_argument("--resampled", default="work/resampled")
+    ap.add_argument("--synthseg", default="work/synthseg")
     a = ap.parse_args(argv)
     subjects = read_subjects(a.subjects)
     levels = [l for l in yaml.safe_load(Path(a.config).read_text())["levels_pct"] if l > 0]
@@ -171,6 +204,14 @@ def main(argv=None) -> int:
         s.to_csv(out / "intensity.csv", index=False)
         print(f"\nIntensity check, level {a.intensity_level:g} %, {len(per)} pairs: measured / predicted change "
               f"of summed intensity (max change outside the ROI {per.outside_roi_abs_change.max():g})")
+        print(s.round(3).to_string(index=False))
+    if a.step == "fill":
+        per, s = fill_ratio(subjects, a.intensity_level, Path(a.pairs), Path(a.resampled), Path(a.synthseg))
+        tag = Path(a.pairs).name
+        per.to_csv(out / f"fill_{tag}_pairs.csv", index=False)
+        s.to_csv(out / f"fill_{tag}.csv", index=False)
+        print(f"Intensity budget of {a.pairs}, level {a.intensity_level:g} %: R = 1 when the lost volume becomes pure CSF")
+        print(per.round(3).to_string(index=False))
         print(s.round(3).to_string(index=False))
     return 0
 

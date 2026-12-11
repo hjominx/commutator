@@ -281,6 +281,15 @@ came before its result, which held only for the scaling control.)
   registration floor. If the interval contains 0, it does not. Anything else is reported as
   it falls.
 
+  Results (2026-12-11 14:40 KST, 32 shared observations): kappa 0.538 [0.496, 0.579] at
+  lambda 0.5, 0.626 [0.575, 0.676] at 0.25, 0.689 [0.635, 0.745] at 0.1 (injection mask
+  0.694). kappa(0.25) − kappa(0.5) = +0.088 [+0.078, +0.100]; kappa(0.1) − kappa(0.5) =
+  +0.152 [+0.138, +0.169]. The second exceeds 0.1 and its interval excludes 0, so
+  regularisation accounts for a material part of the registration floor. It does not
+  account for all of it: at lambda 0.1 about 31 % of the change is still lost. Sham pairs stay
+  at zero at every lambda; the smallest Jacobian falls from about 0.94 to 0.85, with no
+  folding.
+
 ## Deviations
 
 - **2026-12-09, one segmentation repeated after the outcomes were seen.** The first

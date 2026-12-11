@@ -152,6 +152,19 @@ point. The choice of mask makes almost no difference, so the loss arises in the 
 itself. The κ interval excludes both 0.5 and 1, so neither reading fixed in advance applies.
 A method that compares the two time points directly does not escape the floor.
 
+**Regularisation.** SynthMorph's warp smoothness was lowered on the first eight subjects,
+condition `original`, levels 0 and 4 % (32 observations; `reg_kappa.py compare`):
+
+| lambda | κ | κ − κ(0.5) |
+|---|---|---|
+| 0.5 (default) | 0.538 [0.496, 0.579] | |
+| 0.25 | 0.626 [0.575, 0.676] | +0.088 [+0.078, +0.100] |
+| 0.1 | 0.689 [0.635, 0.745] | +0.152 [+0.138, +0.169] |
+
+Smoother warps lose more of the change. The reading fixed in advance applies: regularisation
+accounts for a material part of the registration floor. At lambda 0.1 about 31 % is still
+lost. Sham pairs stay at zero at every lambda.
+
 ### 2.5 Reading
 
 The E1 floor comes from measuring local, shape-changing atrophy. The image carries the change
@@ -173,10 +186,10 @@ This qualifies the results of section 1:
 Registration (2.4) gives almost the same κ, so the floor is not a property of segmenting each
 time point alone. Both methods lose about half of a change that is local and sits next to the
 CSF that takes up the lost volume. SynthSeg reads a uniform change nearly in full; registration
-was not run on the scaled pairs. Why local change is compressed was not tested. One candidate
-is spatial smoothing, which lets the hippocampal shrinkage and the neighbouring CSF
-expansion cancel. SynthMorph's warp smoothness can be set, and a regularisation sensitivity
-tests this candidate (HYPOTHESES.md, exploratory analyses).
+was not run on the scaled pairs. For registration, part of the cause is spatial
+smoothing. A smoother warp lets the hippocampal shrinkage and the neighbouring CSF expansion
+cancel, and lowering SynthMorph's regularisation from 0.5 to 0.1 raises κ by 0.15. It does
+not lift it to 1. Why SynthSeg compresses local change was not tested.
 
 ## 3. Limits
 
@@ -197,4 +210,6 @@ cmt-analyze
 python scripts/floor_analysis.py all
 python scripts/scale_control.py run
 python scripts/reg_kappa.py run --conditions original dl:L3_pr40 accel:L3_pr40
+python scripts/reg_kappa.py run --reg 0.1 --only IXI062 IXI276 IXI292 IXI617 IXI104 IXI596 IXI063 IXI148 --levels 0 4 --out work/reg_r0.1
+python scripts/reg_kappa.py compare work/reg work/reg_r0.25 work/reg_r0.1
 ```

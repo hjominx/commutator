@@ -3,9 +3,10 @@
 Completed 2026-12-09. The analysis follows HYPOTHESES.md as frozen at tag `prereg`. One
 segmentation was repeated after the outcomes were seen; HYPOTHESES.md, *Deviations*, records
 it with the results before and after, and no decision changed. Section 2 is exploratory and
-was defined after the E1 outcomes. The scaling control (2.3) and the registration analysis
-(2.4) were written in HYPOTHESES.md, with their readings, before they ran. The mass balance and
-the image check were recorded after their results.
+was defined after the E1 outcomes. The scaling control (2.3), the registration analysis
+(2.4) and the subject calibration (2.5) were written in HYPOTHESES.md, with their readings,
+before they ran. The mass balance and the image check were recorded after their results. The
+detectability table (2.5) only rescales numbers from section 1.
 
 20 subjects. Levels 0 (sham), 1, 2 and 4 % per hippocampus, both sides. 160 observations per
 condition. Intervals are 95 % subject-cluster bootstraps (4000 resamples).
@@ -165,7 +166,53 @@ Smoother warps lose more of the change. The reading fixed in advance applies: re
 accounts for a material part of the registration floor. At lambda 0.1 about 31 % is still
 lost. Sham pairs stay at zero at every lambda.
 
-### 2.5 Reading
+### 2.5 Calibration and detectability in true-change units (`scripts/calibrate.py`)
+
+**Subject calibration.** A clinic could inject a known change into a patient's own images,
+read the chain's κ for that patient, and divide the patient's measured change by it. This was
+simulated on the E1 measurements. Each target level was predicted from the other two, and the
+results compared with dividing by the κ of the other 19 subjects. The method was written in
+HYPOTHESES.md before it was computed.
+
+| measurement | condition | RMSE raw | RMSE population κ | RMSE subject κ |
+|---|---|---|---|---|
+| SynthSeg | dl:L3_pr40 (primary) | 1.488 | 1.393 | 18.79 |
+| SynthSeg | original | 1.358 | 0.561 | 1.378 |
+| registration | original | 1.255 | 0.294 | 0.011 |
+| registration | dl:L3_pr40 | 1.309 | 0.873 | 3.909 |
+
+The subject's own κ helps only where the measurement has no noise (registration on
+`original`). With the noise of an accelerated scan, a κ estimated from two calibration pairs is
+sometimes near zero, and dividing by it makes the error far worse. A clinical version would
+need many calibration injections per patient, with independent noise, or shrinkage towards
+the population κ. Neither was tested. Dividing by the population κ lowers the error in most
+conditions.
+
+**Detectability.** MDC95 is measured on the chain's own scale. Divided by κ, it becomes the
+smallest true change the chain can tell from none:
+
+| condition | κ | MDC95 (measured, log %) | smallest detectable true change (log %) | years of AD |
+|---|---|---|---|---|
+| dl:conv | 0.543 | 1.009 | 1.86 | 0.39 |
+| classical:L3_pr40 | 0.530 | 1.145 | 2.16 | 0.45 |
+| accel:conv | 0.521 | 1.172 | 2.25 | 0.47 |
+| dl_eq:L3_pr40 | 0.516 | 1.224 | 2.37 | 0.50 |
+| dl:L1_pr60 | 0.485 | 1.182 | 2.44 | 0.51 |
+| dl:L3_pr40 | 0.500 | 1.325 | 2.65 | 0.56 |
+| accel:L3_pr40 | 0.510 | 1.404 | 2.75 | 0.58 |
+| dl:L2_pr50 | 0.555 | 1.539 | 2.78 | 0.58 |
+| mixed:L1_pr60 | 0.544 | 1.663 | 3.05 | 0.64 |
+| mixed:L2_pr50 | 0.560 | 1.925 | 3.44 | 0.72 |
+| mixed:VAL_pr60_R3 | 0.553 | 1.952 | 3.53 | 0.74 |
+| mixed:L3_pr40 | 0.525 | 1.929 | 3.68 | 0.77 |
+| dl:VAL_pr60_R3 | 0.520 | 2.169 | 4.17 | 0.87 |
+
+In true-change units, MDC95 is about twice what the chain's own scale suggests. With a
+single accelerated scan at each time point, a change of about half a year of AD atrophy is
+needed before it can be told from none. With a protocol change between the visits, about three
+quarters of a year is needed.
+
+### 2.6 Reading
 
 The E1 floor comes from measuring local, shape-changing atrophy. The image carries the change
 (2.2), and SynthSeg follows the same sub-millimetre boundary shift when the whole head shrinks
@@ -212,4 +259,6 @@ python scripts/scale_control.py run
 python scripts/reg_kappa.py run --conditions original dl:L3_pr40 accel:L3_pr40
 python scripts/reg_kappa.py run --reg 0.1 --only IXI062 IXI276 IXI292 IXI617 IXI104 IXI596 IXI063 IXI148 --levels 0 4 --out work/reg_r0.1
 python scripts/reg_kappa.py compare work/reg work/reg_r0.25 work/reg_r0.1
+python scripts/calibrate.py work/e1results/changes.csv --kappa work/e1results/kappa.csv
+python scripts/calibrate.py work/reg/changes.csv
 ```

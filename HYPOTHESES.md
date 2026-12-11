@@ -290,6 +290,33 @@ came before its result, which held only for the scaling control.)
   at zero at every lambda; the smallest Jacobian falls from about 0.94 to 0.85, with no
   folding.
 
+- **2026-12-11, subject-specific calibration** (`scripts/calibrate.py`), written before it
+  was computed. A clinic cannot know the true change of a patient, but it can inject a
+  known change into the patient's own images and run the whole chain on it. Does the
+  patient's own kappa, taken from such injections, correct the patient's measured change
+  better than a population kappa does? Simulated on the E1 measurements: for each
+  subject, side and condition, and each target level L in {1, 2, 4}, kappa_hat is the
+  slope through the origin of measured on injected change at the two other non-zero
+  levels. The target's measured change is divided by kappa_hat (subject calibration) or by
+  the population kappa of the other 19 subjects, same condition, same two levels (population
+  calibration), or left as it is. Error = corrected minus injected, log %. Primary: condition
+  dl:L3_pr40 with E1's SynthSeg volumes. Reading: subject calibration is useful if its RMSE is
+  lower than population calibration's and the subject-bootstrap 95 % interval of the
+  difference excludes 0; it is no better if the interval contains 0; worse if it lies above
+  0. Reported for every condition and for the registration measurements too. Limitation
+  fixed in advance: the target here is itself an injection, so this tests the calibration
+  under the injection model, not on real atrophy.
+
+  Results (2026-12-11): primary (dl:L3_pr40, E1 SynthSeg): RMSE 1.488 raw, 1.393 population,
+  18.79 subject; subject minus population +17.40 [+1.53, +30.20]. Subject calibration is
+  worse. The same holds for every degraded or enhanced condition, with SynthSeg and with
+  registration: from two noisy calibration pairs, a subject's kappa is sometimes near zero or
+  negative, and dividing by it blows the error up. Only on the noise-free `original` pairs
+  measured by registration is it better (RMSE 0.011 against 0.294; difference −0.283
+  [−0.340, −0.220]); with SynthSeg on `original` it is no better (+0.816 [−0.046, +1.628]).
+  Population calibration lowers the error in most conditions, most with registration
+  (dl:L3_pr40 1.309 to 0.873).
+
 ## Deviations
 
 - **2026-12-09, one segmentation repeated after the outcomes were seen.** The first

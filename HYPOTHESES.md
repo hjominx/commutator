@@ -431,3 +431,23 @@ came before its result, which held only for the scaling control.)
   are unaffected: `cmt-analyze` names each image by its own CSV file, and the QC check
   reads the one row of each file. Found on the first chunk of `original`, before any
   outcome was computed.
+
+## C1 deviations (PREREGISTRATION_C1.md, OSF doi:10.17605/OSF.IO/WR957)
+
+- **2026-12-14, Python interpreter lost during preparation; environment rebuilt with the
+  same packages.** Registration 13:29:00 UTC; `scripts/c1_prepare.sh` started 13:30:08 UTC.
+  At about 14:04 UTC, after the E1b pairs of the sixth subject (IXI233) were written, the
+  python.org Python 3.13.12 that the virtual environment linked to disappeared from the
+  machine (`/Library/Frameworks/Python.framework` no longer existed); the degradation step
+  failed with `.venv/bin/python: No such file or directory`, and the script stopped
+  (`set -e`). The cause is not known. Nothing was written by the failed step.
+
+  The environment was rebuilt on Homebrew Python 3.13.18 from the package list of the lost
+  environment: every one of its packages is installed at the same version
+  (`docs/c1_environment/packages_before.txt`, `packages_after.txt`; the only difference
+  is that `pip freeze` does not list pip itself), and all 128 tests pass. Preparation
+  resumed at 16:34:44 UTC. The resumable script skipped finished steps, so the first five
+  subjects (IXI060, IXI634, IXI372, IXI209, IXI522) were processed entirely on 3.13.12,
+  IXI233 up to its pairs on 3.13.12 and from its degradation on 3.13.18, and every later
+  subject on 3.13.18. No subject, setting, threshold or analysis changed; no result had
+  been seen.

@@ -1,0 +1,27 @@
+# C1: pre-registered confirmatory study on held-out IXI subjects (PREREGISTRATION_C1.md).
+# Injection, degradation and segmentation settings are those of configs/e1_atrophy.yaml,
+# except that pairs are made with compensation_fill: conserve (E1b).
+base_config: configs/e1_atrophy.yaml
+subjects:
+  n: 60
+  seed: 0
+  sites: [Guys, HH, IOP]
+  strata:                      # E1's strata, three times its counts
+    - [lt40, 0, 40, 18]
+    - [40to59, 40, 60, 18]
+    - [ge60, 60, 200, 24]
+  exclude_from:                # never eligible: seen by the enhancer or by the exploratory work
+    split: configs/split.json  # train and val
+    lists: [configs/e1_subjects.txt]
+    ids: [IXI002]              # pilot
+  advect_subset: 20            # 6/6/8: the first picked in each stratum also get an E1 (advect) injection, for C2
+  qc_threshold: 0.65           # exclusion: any SynthSeg QC score of the level-0 `original` baseline below this
+model:
+  checkpoint: runs/dl/best.pt
+  sha256: da66df6fe49608156f39c2c7d0c6f0649faaeb77e264940fc744b2bf50158d76
+protocol: L3_pr40
+decision:
+  bootstrap: {n: 4000, seed: 0}
+  c1_upper: 0.85               # C1 confirmed if the 95 % upper bound of kappa(original, E1b) is below this
+  c2_lower: 0.05               # C2 confirmed if the 95 % lower bound of kappa(E1b) - kappa(E1) is above this
+  c3_margin: 0.05              # C3 equivalence if the 95 % interval of kappa(original) - kappa(dl) lies within +/- this

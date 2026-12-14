@@ -212,7 +212,28 @@ single accelerated scan at each time point, a change of about half a year of AD 
 needed before it can be told from none. With a protocol change between the visits, about three
 quarters of a year is needed.
 
-### 2.6 Reading
+### 2.6 A tissue-conserving injection (E1b)
+
+The limit found in section 3 was then fixed. E1b repeats E1's `original` pairs with one change:
+outside the hippocampi, tissue moves as a density, so only the hippocampi lose tissue and the
+volume the CSF gains is pure CSF. The acceptance check and the readings were written in
+HYPOTHESES.md before any E1b pair existed.
+
+| | E1 (warped intensities) | E1b (tissue conserved) |
+|---|---|---|
+| intensity budget R (1 = labelled loss delivered) | 0.690 [0.647, 0.736] | 1.084 [1.063, 1.109] |
+| κ, SynthSeg | 0.505 [0.478, 0.532] | **0.651 [0.618, 0.683]** |
+| κ, BSI within 6 mm | 0.405 [0.362, 0.450] | **0.785 [0.725, 0.838]** |
+| κ, BSI within 3 mm | 0.247 [0.214, 0.281] | 0.474 [0.424, 0.523] |
+
+- κ(E1b) − κ(E1) for SynthSeg = +0.145 [+0.123, +0.168]. By the reading fixed in advance, a
+  material part of the E1 floor came from the injection.
+- About a third of a local change still goes unread by SynthSeg when the injection delivers
+  it in full. That part belongs to the measurement.
+- BSI reads more than any other method tested, but not all of it.
+- E1b slightly over-delivers (R 1.08), so its κ values are, if anything, a little low.
+
+### 2.7 Reading
 
 The E1 floor comes from measuring local, shape-changing atrophy. The image carries the change
 (2.2), and SynthSeg follows the same sub-millimetre boundary shift when the whole head shrinks
@@ -240,7 +261,7 @@ not lift it to 1. Why SynthSeg compresses local change was not tested.
 
 ## 3. Limits
 
-- **The injection under-delivers tissue loss.** The injection warps intensities. The CSF that
+- **The injection under-delivers tissue loss** (fixed in E1b, 2.6). The injection warps intensities. The CSF that
   takes up the lost volume lies mostly in partial-volume voxels, on average 42 % tissue
   within 6 mm of the hippocampi. Expanding them adds tissue signal, which real ex vacuo
   enlargement does not. In pure-tissue units (ventricle CSF 0, grey matter 1), the noise-free

@@ -370,6 +370,16 @@ came before its result, which held only for the scaling control.)
   - Before the batch, two subjects (IXI063, IXI148) are injected in the cloud to check the
     implementation; their R values are seen before the acceptance run.
     Seen (first-draft fill, CSF labels only): E1 R 0.648 and 0.654, E1b R 1.011 and 1.026.
+  Results (2026-12-14, 20 subjects):
+  - Acceptance: E1b mean R 1.084 [1.063, 1.109], within [0.9, 1.1], so E1b passes (it
+    slightly over-delivers). E1 R 0.690 [0.647, 0.736].
+  - SynthSeg κ(original): E1 0.505 [0.478, 0.532], E1b 0.651 [0.618, 0.683];
+    κ(E1b) − κ(E1) = +0.145 [+0.123, +0.168]. This exceeds 0.1 and its interval excludes 0,
+    so a material part of the E1 floor came from the injection. About 0.35 of the change
+    stays unread with a tissue-conserving injection; that part is the measurement's.
+  - BSI κ(original), 6 mm: E1b 0.785 [0.725, 0.838], E1 0.405 [0.362, 0.450]; 3 mm: 0.474 and
+    0.247. The 6 mm interval on E1b excludes 1, so BSI does not read the change in full. It
+    reads more of it than SynthSeg (0.651) or registration on E1 (0.537).
 
 ## Deviations
 

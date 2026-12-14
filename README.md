@@ -16,6 +16,11 @@ DICOM-domain MRI enhancement used upstream of longitudinal brain volumetry.
 > Whether the change survives enhancement has not been measured directly.
 > This repository measures it with injected changes whose size is known exactly.
 
+**Confirmatory study (C1), preregistered:** [doi:10.17605/OSF.IO/WR957](https://doi.org/10.17605/OSF.IO/WR957)
+(registered 2026-12-14, before any held-out subject was processed). Three findings below are
+being tested on 60 IXI subjects that no part of the project has used. Running; results will be
+reported here whatever they are.
+
 ## Results (E1, 20 IXI subjects; full report in [`docs/E1_RESULTS.md`](docs/E1_RESULTS.md))
 
 ![floor decomposition](docs/figures/floor_decomposition.png)
@@ -41,6 +46,21 @@ Every result outside the pre-registration is labelled exploratory, and
 [`HYPOTHESES.md`](HYPOTHESES.md) records which readings were written before their results,
 one segmentation repeated after the outcomes were seen, and two corrections of our own
 wording.
+
+## Confirmatory study C1 (in progress)
+
+Plan: [`PREREGISTRATION_C1.md`](PREREGISTRATION_C1.md), frozen at git tag `c1-prereg` and
+registered on OSF ([doi:10.17605/OSF.IO/WR957](https://doi.org/10.17605/OSF.IO/WR957)) with
+an archive of that tag. The hypotheses were written after E1, and say so.
+
+| | hypothesis | E1 / E1b (exploratory) | C1 decision rule |
+|---|---|---|---|
+| C1 | SynthSeg passes less than 85 % of a local change, κ(original, E1b) < 0.85 | 0.651 [0.618, 0.683] | 95 % upper bound < 0.85 |
+| C2 | the intensity-warping injection lowers κ, κ(E1b) − κ(E1) > 0.05 | +0.145 [+0.123, +0.168] | 95 % lower bound > 0.05 |
+| C3 | DL enhancement keeps change, \|κ(original) − κ(dl:L3_pr40)\| < 0.05 on E1b pairs | not measured on E1b | 95 % interval within ±0.05 |
+
+60 held-out subjects (18/18/24 by age, balanced over the three sites; 20 of them for C2), the
+frozen E1 enhancer (SHA-256 fixed), one analysis run after all subjects are processed.
 
 ---
 
@@ -245,7 +265,14 @@ scripts/calibrate.py      exploratory: subject calibration, smallest detectable 
 scripts/e1b_prepare.sh, scripts/compare_injections.py   E1b, the tissue-conserving injection
 docs/E1_RESULTS.md        results; docs/figures/ report figures and make_figures.py
 configs/surrogate.yaml    training configuration
-HYPOTHESES.md             pre-registration
+HYPOTHESES.md             pre-registration (E1) and the log of exploratory analyses and deviations
+PREREGISTRATION_C1.md     confirmatory study C1 (OSF doi:10.17605/OSF.IO/WR957)
+configs/c1_confirm.yaml   C1 settings and decision thresholds
+configs/c1_subjects.txt   the 60 held-out C1 subjects (c1_advect_subjects.txt: the 20 for C2;
+                          c1_selection.json keeps the queues)
+scripts/select_heldout.py C1 subject selection, excluding training, validation, E1 and pilot subjects
+scripts/c1_prepare.sh     C1 pairs (both injections), degradation and the frozen DL enhancer
+scripts/confirm.py        C1 analysis and decisions (run once)
 AI_BUG_LOG.md             AI-generated code errors caught by physics checks
 ```
 
@@ -253,7 +280,7 @@ AI_BUG_LOG.md             AI-generated code errors caught by physics checks
 
 ```bash
 pip install -e ".[dev,train]"
-make test          # 126 tests, ~6 min (phantom injections and a training smoke run included)
+make test          # 128 tests, ~6 min (phantom injections and a training smoke run included)
 make validate      # regenerates docs/*_validation.md (degradation demo needs nilearn)
 
 # real data (FreeSurfer >= 7.3 for mri_synthseg; IXI T1 from brain-development.org)
@@ -271,6 +298,12 @@ scripts/e1b_prepare.sh                # E1b: same subjects, tissue-conserving in
 python scripts/floor_analysis.py fill --pairs work/pairs_tc  # E1b acceptance: R near 1
 python scripts/compare_injections.py  # kappa(original), E1 against E1b
 cmt-analyze                        # work/e1results/summary.md, hypotheses.json, kappa.csv
+# confirmatory study C1 (PREREGISTRATION_C1.md)
+python scripts/select_heldout.py --ixi-dir /data/IXI-T1 --demographics IXI.xls
+scripts/c1_prepare.sh /data/IXI-T1 work
+cmt-segment --pairs work/pairs_c --subjects configs/c1_subjects.txt --out work/cseg --only original dl:L3_pr40
+cmt-segment --pairs work/pairs_ca --subjects configs/c1_advect_subjects.txt --out work/caseg --only original
+python scripts/confirm.py          # work/c1results/confirm.json
 # or one subject:
 cmt-make-pairs --image work/resampled/IXI002_1mm.nii.gz --seg work/synthseg/IXI002_seg.nii.gz \
                 --subject IXI002 --config configs/e1_atrophy.yaml --out work/pairs
@@ -292,7 +325,8 @@ and `manifest.json` (full report, input SHA-256, git commit, library versions).
 | ✅ | first real IXI subject end to end (SynthSeg → injection → degradation, 5.5 min on Apple Silicon) |
 | ✅ | surrogate trained on IXI (MPS), F1 weight selected; E1 on 20 subjects, 1600 segmentations, pre-registered analysis |
 | ✅ | exploratory: mass balance, uniform-scaling control, registration and BSI κ, calibration, E1b |
-| ⏳ | report; E1b with the degraded and enhanced conditions (not run) |
+| ✅ | C1 confirmatory study preregistered on OSF (doi:10.17605/OSF.IO/WR957), 60 held-out subjects selected |
+| ⏳ | C1 processing and analysis (E1b pairs with the degraded and DL-enhanced condition); report |
 
 ## Limitations
 

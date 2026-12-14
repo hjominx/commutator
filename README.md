@@ -8,13 +8,39 @@ disease progression passes through untouched. If they do not commute, the enhanc
 progression or erases it.
 
 This repository **measures the commutator** with injected changes of exactly known size,
-and **trains it toward zero** with a deformation-equivariance regulariser. The setting is
+and tests a deformation-equivariance regulariser that trains it toward zero. The setting is
 DICOM-domain MRI enhancement used upstream of longitudinal brain volumetry.
 
 > Enhancement is validated image by image (SNR, sharpness, cross-sectional volume agreement).
 > Longitudinal volumetry sells something else: the *change* between two scans.
 > Whether the change survives enhancement has not been measured directly.
 > This repository measures it with injected changes whose size is known exactly.
+
+## Results (E1, 20 IXI subjects; full report in [`docs/E1_RESULTS.md`](docs/E1_RESULTS.md))
+
+![floor decomposition](docs/figures/floor_decomposition.png)
+
+1. **The DL enhancer did not erase change.** Under pre-registered rules, κ(no degradation)
+   − κ(accelerated L3 + DL) = +0.005 [−0.058, +0.064]. Measured by registration instead of
+   segmentation, it is +0.002 [−0.050, +0.056]. Neither NLM denoising nor the F1
+   regulariser differed from plain DL. Equivalence within ±0.05 was not shown.
+2. **The bottleneck is measurement, not enhancement.** Every condition, including the
+   noise-free one, has κ ≈ 0.5: SynthSeg reads about half of a local hippocampal change.
+   Registration (SynthMorph) reads 0.54, rising to 0.69 at lower warp regularisation.
+   SynthSeg reads 0.91 of a uniform 4 % shrink with the same mean boundary shift.
+3. **Part of that floor was the injection's.** A warp that carries intensities stretches
+   partial-volume CSF (on average 42 % tissue near the hippocampus), so the image lost only
+   69 % of the tissue the labels claimed. A tissue-conserving injection (E1b) delivers it
+   (108 %) and lifts SynthSeg's κ to 0.65 (+0.145 [+0.123, +0.168]) and the boundary shift
+   integral's to 0.79. About a third of a local change is still unread.
+4. **In practice**, a true change of 0.4–0.9 years of AD hippocampal atrophy is needed
+   before these chains can tell it from none; about three quarters of a year when the
+   protocol changes between visits.
+
+Every result outside the pre-registration is labelled exploratory, and
+[`HYPOTHESES.md`](HYPOTHESES.md) records which readings were written before their results,
+one segmentation repeated after the outcomes were seen, and two corrections of our own
+wording.
 
 ---
 
@@ -202,6 +228,7 @@ src/commutator/
   e1/segment.py        cmt-segment (SynthSeg on every condition, chunked and resumable; QC check)
   e1/analyze.py        cmt-analyze (κ, MDC95, H-A to H-F with the pre-registered decision rules)
   e1/quality.py        NEMA SNR and PSNR on sham pairs (H-C matching, H-D bound)
+  (atrophy/inject.py   compensation_fill: "advect" (E1) or "conserve" (E1b, tissue-conserving))
   phantom.py           deterministic digital brain phantom (tests)
   cli.py               cmt-make-pairs
   cli_degrade.py       cmt-degrade
@@ -210,6 +237,13 @@ configs/e1_subjects.txt   the 20 E1 subjects (written by cmt-select; e1_selectio
 scripts/e1_prepare.sh     SynthSeg + pairs + degraded pairs for a subject list
 scripts/validate_phantom.py, scripts/validate_degradation.py
 scripts/qc_pairs.py       visual QC of a subject's pairs, protocols and enhancers
+scripts/floor_analysis.py exploratory: mass balance, image check, injection intensity budget
+scripts/scale_control.py  exploratory: uniform 4 % shrink through SynthSeg
+scripts/reg_kappa.py      exploratory: κ by SynthMorph registration and Jacobian integration
+scripts/bsi.py            exploratory: κ by boundary shift integral
+scripts/calibrate.py      exploratory: subject calibration, smallest detectable true change
+scripts/e1b_prepare.sh, scripts/compare_injections.py   E1b, the tissue-conserving injection
+docs/E1_RESULTS.md        results; docs/figures/ report figures and make_figures.py
 configs/surrogate.yaml    training configuration
 HYPOTHESES.md             pre-registration
 AI_BUG_LOG.md             AI-generated code errors caught by physics checks
@@ -219,7 +253,7 @@ AI_BUG_LOG.md             AI-generated code errors caught by physics checks
 
 ```bash
 pip install -e ".[dev,train]"
-make test          # 110 tests, ~3 min (phantom injections and a training smoke run included)
+make test          # 126 tests, ~6 min (phantom injections and a training smoke run included)
 make validate      # regenerates docs/*_validation.md (degradation demo needs nilearn)
 
 # real data (FreeSurfer >= 7.3 for mri_synthseg; IXI T1 from brain-development.org)
@@ -256,7 +290,9 @@ and `manifest.json` (full report, input SHA-256, git commit, library versions).
 | ✅ | k-space degradation replicating the published protocols, UCE metric, `cmt-degrade` |
 | ✅ | surrogate enhancer (training, inference, F1 regulariser), NLM control, QC figures; smoke-trained on phantoms |
 | ✅ | first real IXI subject end to end (SynthSeg → injection → degradation, 5.5 min on Apple Silicon) |
-| ⏳ | 20-subject batch; training on IXI (Apple Silicon MPS); E1–E3; F1 weight selection |
+| ✅ | surrogate trained on IXI (MPS), F1 weight selected; E1 on 20 subjects, 1600 segmentations, pre-registered analysis |
+| ✅ | exploratory: mass balance, uniform-scaling control, registration and BSI κ, calibration, E1b |
+| ⏳ | report; E1b with the degraded and enhanced conditions (not run) |
 
 ## Limitations
 
@@ -268,6 +304,9 @@ and `manifest.json` (full report, input SHA-256, git commit, library versions).
   penalty (no residual aliasing). The reference SNR of 25 is an assumption, with
   sensitivity runs pre-registered. The phase-encoding direction of the published protocol
   is not reported, and A–P is assumed.
+- E1's injection warps intensities, so expanding partial-volume CSF adds back tissue
+  signal: its pairs carry 69 % of the labelled tissue loss. E1b fixes this for the
+  noise-free condition only; the comparisons between conditions all start from E1 pairs.
 - Injected atrophy is a smooth, volume-calibrated deformation, not a biophysical model
   of neurodegeneration. The lost volume goes to nearby CSF in proportion to its voxel
   count, so the temporal horn grows at about the hippocampal rate, slower than in
@@ -284,5 +323,7 @@ and `manifest.json` (full report, input SHA-256, git commit, library versions).
 - Reuter M. et al. *Within-subject template estimation for unbiased longitudinal image analysis.* NeuroImage (2012).
 - Arsigny V. et al. *A Log-Euclidean framework for statistics on diffeomorphisms.* MICCAI (2006).
 - Billot B. et al. *SynthSeg: segmentation of brain MRI scans of any contrast and resolution without retraining.* Med. Image Anal. (2023).
+- Hoffmann M. et al. *SynthMorph: learning contrast-invariant registration without acquired images.* IEEE Trans. Med. Imaging 41(3):543–558 (2022).
+- Freeborough P. A., Fox N. C. *The boundary shift integral: an accurate and robust measure of cerebral volume changes from registered repeat MRI.* IEEE Trans. Med. Imaging (1997).
 
 IXI data: brain-development.org/ixi-dataset, CC BY-SA 3.0.

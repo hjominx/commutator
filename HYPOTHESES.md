@@ -451,3 +451,18 @@ came before its result, which held only for the scaling control.)
   IXI233 up to its pairs on 3.13.12 and from its degradation on 3.13.18, and every later
   subject on 3.13.18. No subject, setting, threshold or analysis changed; no result had
   been seen.
+
+## C1 exclusion log (rules of PREREGISTRATION_C1.md, section 5)
+
+- **Missed target ratio:** checked on every injection before any segmentation (640 rows:
+  60 E1b and 20 E1 subjects × 2 hippocampi × 4 levels). Largest |ratio_error_rel| 1.3e-6,
+  tolerance 1e-4. No subject excluded. The replacement subject IXI054: 6.5e-7.
+- **QC (level-0 `original` E1b baseline, threshold 0.65):** report written 2026-12-15
+  13:15 UTC, after the 480 `original` segmentations and before any `dl:L3_pr40`
+  segmentation had started (`docs/c1_records/qc_original_round1.csv`). One subject failed:
+  **IXI308** (Guys, 40–59 years), lowest QC 0.6418 (general CSF). The other 59 lie between
+  0.6522 (IXI372) and 0.7654. IXI308 was replaced, as registered, by the next subject in the
+  same stratum and site queue: **IXI054** (`select_heldout.py --exclude IXI308:...`,
+  2026-12-15 15:39 UTC). The other 59 subjects and the 20-subject C2 subset are unchanged;
+  strata and sites stay 18/18/24 and 6/6/8. IXI054 was prepared with `c1_prepare.sh` and is
+  segmented after the others; its own QC is checked by the same rule before the analysis.

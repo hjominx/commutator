@@ -177,7 +177,7 @@
    "site": "IOP"
   },
   {
-   "stem": "IXI308-Guys-0884-T1",
+   "stem": "IXI642-Guys-1104-T1",
    "stratum": "40to59",
    "site": "Guys"
   },
@@ -192,7 +192,7 @@
    "site": "IOP"
   },
   {
-   "stem": "IXI642-Guys-1104-T1",
+   "stem": "IXI054-Guys-0707-T1",
    "stratum": "40to59",
    "site": "Guys"
   },
@@ -914,7 +914,9 @@
    ]
   }
  },
- "excluded": {},
+ "excluded": {
+  "308": "SynthSeg QC 0.6418 below 0.65 on the level-0 original baseline"
+ },
  "ineligible": {
   "pilot": [],
   "no_age": [

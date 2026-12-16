@@ -17,9 +17,11 @@ DICOM-domain MRI enhancement used upstream of longitudinal brain volumetry.
 > This repository measures it with injected changes whose size is known exactly.
 
 **Confirmatory study (C1), preregistered:** [doi:10.17605/OSF.IO/WR957](https://doi.org/10.17605/OSF.IO/WR957)
-(registered 2026-12-14, before any held-out subject was processed). Three findings below are
-being tested on 60 IXI subjects that no part of the project has used. Running; results will be
-reported here whatever they are.
+(registered 2026-12-14, before any held-out subject was processed). On 60 IXI subjects that no
+part of the project had used: the measurement floor (κ = 0.636) and the injection artefact
+(+0.140) replicate; DL enhancement after accelerated acquisition shows no detectable loss of
+change (Δκ = −0.037 [−0.087, +0.009]), but equivalence within ±0.05 was not shown. Report:
+[`docs/C1_RESULTS.md`](docs/C1_RESULTS.md).
 
 ## Results (E1, 20 IXI subjects; full report in [`docs/E1_RESULTS.md`](docs/E1_RESULTS.md))
 
@@ -47,20 +49,25 @@ Every result outside the pre-registration is labelled exploratory, and
 one segmentation repeated after the outcomes were seen, and two corrections of our own
 wording.
 
-## Confirmatory study C1 (in progress)
+## Confirmatory study C1 (60 held-out subjects; full report in [`docs/C1_RESULTS.md`](docs/C1_RESULTS.md))
 
 Plan: [`PREREGISTRATION_C1.md`](PREREGISTRATION_C1.md), frozen at git tag `c1-prereg` and
 registered on OSF ([doi:10.17605/OSF.IO/WR957](https://doi.org/10.17605/OSF.IO/WR957)) with
 an archive of that tag. The hypotheses were written after E1, and say so.
 
-| | hypothesis | E1 / E1b (exploratory) | C1 decision rule |
-|---|---|---|---|
-| C1 | SynthSeg passes less than 85 % of a local change, κ(original, E1b) < 0.85 | 0.651 [0.618, 0.683] | 95 % upper bound < 0.85 |
-| C2 | the intensity-warping injection lowers κ, κ(E1b) − κ(E1) > 0.05 | +0.145 [+0.123, +0.168] | 95 % lower bound > 0.05 |
-| C3 | DL enhancement keeps change, \|κ(original) − κ(dl:L3_pr40)\| < 0.05 on E1b pairs | not measured on E1b | 95 % interval within ±0.05 |
+| | hypothesis | E1 / E1b (exploratory) | **C1 (held out)** | decision |
+|---|---|---|---|---|
+| C1 | SynthSeg passes less than 85 % of a local change, κ(original, E1b) < 0.85 | 0.651 [0.618, 0.683] | **0.636 [0.617, 0.654]** | confirmed |
+| C2 | the intensity-warping injection lowers κ, κ(E1b) − κ(E1) > 0.05 | +0.145 [+0.123, +0.168] | **+0.140 [+0.125, +0.156]** | confirmed |
+| C3 | DL enhancement keeps change, \|κ(original) − κ(dl:L3_pr40)\| < 0.05 on E1b pairs | not measured on E1b | **−0.037 [−0.087, +0.009]** | no detectable difference; equivalence not shown |
 
 60 held-out subjects (18/18/24 by age, balanced over the three sites; 20 of them for C2), the
-frozen E1 enhancer (SHA-256 fixed), one analysis run after all subjects are processed.
+frozen E1 enhancer (SHA-256 fixed), one analysis run after every exclusion was recorded. C1 and
+C2 were near-certain given their exploratory effects; C3 was the open test. Its interval
+excludes a loss of more than 0.009 in κ, but its half-width (0.048) was larger than the 0.035
+the plan expected, so the ±0.05 margin was not met. One subject was replaced after failing QC
+and one broken segmentation repeated, both by the registered rules; one deviation (the Python
+interpreter was lost and rebuilt with identical packages) is logged in `HYPOTHESES.md`.
 
 ---
 
@@ -273,6 +280,8 @@ configs/c1_subjects.txt   the 60 held-out C1 subjects (c1_advect_subjects.txt: t
 scripts/select_heldout.py C1 subject selection, excluding training, validation, E1 and pilot subjects
 scripts/c1_prepare.sh     C1 pairs (both injections), degradation and the frozen DL enhancer
 scripts/confirm.py        C1 analysis and decisions (run once)
+scripts/c1_secondary.py   C1 registered secondary analyses (MDC95, age strata)
+docs/C1_RESULTS.md        C1 results; docs/c1_results/ its tables, docs/c1_records/ QC and screen records
 AI_BUG_LOG.md             AI-generated code errors caught by physics checks
 ```
 
@@ -304,6 +313,7 @@ scripts/c1_prepare.sh /data/IXI-T1 work
 cmt-segment --pairs work/pairs_c --subjects configs/c1_subjects.txt --out work/cseg --only original dl:L3_pr40
 cmt-segment --pairs work/pairs_ca --subjects configs/c1_advect_subjects.txt --out work/caseg --only original
 python scripts/confirm.py          # work/c1results/confirm.json
+python scripts/c1_secondary.py     # MDC95 and age strata (registered secondary analyses)
 # or one subject:
 cmt-make-pairs --image work/resampled/IXI002_1mm.nii.gz --seg work/synthseg/IXI002_seg.nii.gz \
                 --subject IXI002 --config configs/e1_atrophy.yaml --out work/pairs
@@ -326,7 +336,8 @@ and `manifest.json` (full report, input SHA-256, git commit, library versions).
 | ✅ | surrogate trained on IXI (MPS), F1 weight selected; E1 on 20 subjects, 1600 segmentations, pre-registered analysis |
 | ✅ | exploratory: mass balance, uniform-scaling control, registration and BSI κ, calibration, E1b |
 | ✅ | C1 confirmatory study preregistered on OSF (doi:10.17605/OSF.IO/WR957), 60 held-out subjects selected |
-| ⏳ | C1 processing and analysis (E1b pairs with the degraded and DL-enhanced condition); report |
+| ✅ | C1 on 60 held-out subjects: C1 and C2 confirmed, C3 no detectable difference (equivalence not shown); `docs/C1_RESULTS.md` |
+| ⏳ | written report |
 
 ## Limitations
 

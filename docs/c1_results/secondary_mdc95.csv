@@ -1,0 +1,4 @@
+condition,n_sham,bias_logpct,mdc95_logpct,mdc95_lo,mdc95_hi,years_ad,years_control
+original (E1b),120,0.0,0.0,0.0,0.0,0.0,0.0
+dl:L3_pr40 (E1b),120,0.092,1.379,1.203,1.551,0.29,0.97
+original (E1),40,0.0,0.0,0.0,0.0,0.0,0.0

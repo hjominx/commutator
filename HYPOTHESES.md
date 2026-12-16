@@ -466,3 +466,19 @@ came before its result, which held only for the scaling control.)
   2026-12-15 15:39 UTC). The other 59 subjects and the 20-subject C2 subset are unchanged;
   strata and sites stay 18/18/24 and 6/6/8. IXI054 was prepared with `c1_prepare.sh` and is
   segmented after the others; its own QC is checked by the same rule before the analysis.
+- **QC, second round (new list with IXI054):** report written 2026-12-16 08:51 UTC, after
+  IXI054's 8 `original` segmentations and before its `dl:L3_pr40` ones
+  (`docs/c1_records/qc_original_round2.csv`). IXI054: lowest QC 0.7059 (general grey
+  matter). All 60 subjects pass; lowest IXI372, 0.6522.
+- **Processing failure (`cmt-segment --screen`):** the first screen (2026-12-16 08:27 UTC)
+  flagged one of 960 E1b segmentations, `IXI427__a0__dl.L3_pr40__followup`: lowest QC 0.004
+  (thalamus), intracranial volume 0.157 of the subject's `original`, hippocampus 0. It was
+  written 2026-12-15 15:44 UTC, while IXI054 was being prepared in parallel. As registered it
+  was segmented once more (2026-12-16 08:53 UTC; broken output kept in `work/cseg/failed/`):
+  lowest QC 0.698, intracranial ratio 1.0002, hippocampus 4724 mm³. The final screen flags
+  none of 976 E1b segmentations (`docs/c1_records/screen_cseg.csv`; the 16 of IXI308, no
+  longer in the study, included) and none of 160 E1 segmentations
+  (`screen_caseg.csv`). Across the 60 included subjects: lowest QC 0.6514, intracranial ratio
+  0.9988–1.0042. No subject excluded for a processing failure.
+- **Final set:** the 60 subjects of `configs/c1_subjects.txt` at this commit, 20 of them in
+  the C2 subset. Recorded before `scripts/confirm.py` was run.
